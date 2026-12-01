@@ -316,7 +316,7 @@ export const STAGES: StageDef[] = [
     hpGrowth: 160,
     // Contact damage trimmed so hazards and the new elites carry the extra difficulty (bot: ~12% more damage taken than Stage 1).
     dmg: 0.94,
-    hurt: 1.2,
+    hurt: 1.3,
     tough: 1.1,
     mix: [
       { until: 45, table: [['fcrumb', 1]] },
@@ -359,7 +359,7 @@ export const STAGES: StageDef[] = [
     hpGrowth: 145,
     // Bot benchmark with the full cast: about 11% more damage taken per minute than the Freezer (target +10%).
     dmg: 1.06,
-    hurt: 1.35,
+    hurt: 1.6,
     tough: 1.15,
     spawnRate: 1.04,
     mix: [
@@ -400,7 +400,7 @@ export const STAGES: StageDef[] = [
     // Bot benchmark (pin, storm and lox at 2:00 and 3:30, two passes): 27% more damage taken per minute than the oven
     // at 1.12, 7% more at 0.98. Shelves and cans carry the rest, so contact damage sits below the oven's.
     dmg: 0.94,
-    hurt: 1.55,
+    hurt: 2.4,
     tough: 1.2,
     spawnRate: 1.04,
     mix: [
@@ -441,7 +441,7 @@ export const STAGES: StageDef[] = [
     xp: 0.9,
     hpGrowth: 125,
     dmg: 1.1,
-    hurt: 1.75,
+    hurt: 2.0,
     tough: 1.3,
     spawnRate: 1.12,
     mix: [

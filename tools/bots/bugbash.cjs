@@ -10,7 +10,7 @@ const SPEED = Number(process.env.SPEED || 10);
 const FILTER = process.argv[2] || '';
 const BAGELS = ['plain', 'everything', 'poppy', 'cinnamon', 'pumpernickel', 'onion', 'blueberry', 'asiago', 'jalapeno', 'rainbow', 'garlic', 'pretzel'];
 const STAGES = ['stage1', 'stage2', 'stage3', 'stage4', 'stage5'];
-const MODES = ['full', 'quick', 'endless', 'crispy', 'practice', 'mortal'];
+const MODES = ['full', 'quick', 'endless', 'crispy', 'practice', 'mortal', 'scratch'];
 const save = (ending) => ({ v: 5, dough: 500, upgrades: { hp: 2, dmg: 2, reroll: 3, bin: 3, revive: 1, luck: 2 }, unlocked: BAGELS, selected: 'plain', cookbook: [], bestTime: 300, totalKills: 500, clears: 5, best: {}, intro: true, ending, stageClears: { stage1: 1, stage2: 1, stage3: 1, stage4: 1, stage5: 1 }, weapons: ['knife', 'jar', 'toastpop', 'iron', 'cutter', 'whisk'], open: ['bakery', 'goals', 'cookbook'], seenVersion: 'x', settings: { music: 0, sound: 0, shake: 'on', flash: 'normal', saver: false, lefty: false, tips: true } });
 
 (async () => {
@@ -49,7 +49,7 @@ const save = (ending) => ({ v: 5, dough: 500, upgrades: { hp: 2, dmg: 2, reroll:
     await p.goto(`http://localhost:${PORT}/?speed=${SPEED}${god ? '&god' : ''}${cs.day ? `&day=${cs.day}` : ''}`, { waitUntil: 'domcontentloaded' });
     await p.waitForTimeout(1500);
     await p.evaluate((c) => {
-      const data = c.mode === 'daily' ? { daily: true } : { bagel: c.bagel, stage: c.stage, practice: c.mode === 'practice', quick: c.mode === 'quick', endless: c.mode === 'endless', crispy: c.mode === 'crispy' };
+      const data = c.mode === 'daily' ? { daily: true } : { bagel: c.bagel, stage: c.stage, practice: c.mode === 'practice', quick: c.mode === 'quick', endless: c.mode === 'endless', crispy: c.mode === 'crispy', scratch: c.mode === 'scratch' };
       window.__game.scene.getScene('title').scene.start('game', data);
     }, cs);
     await p.waitForTimeout(700);
