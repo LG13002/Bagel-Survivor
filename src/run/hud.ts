@@ -51,9 +51,9 @@ export class Hud {
     this.quickBadge = g.ui(
       (g.endless ? pill(g, 0, 0, 'ic_clock', 'ENDLESS', { size: 11, h: 22, color: CSS.gold }) : pill(g, 0, 0, 'ic_bolt', 'QUICK', { size: 11, h: 22, color: CSS.gold })).setVisible(g.quick || g.endless),
     );
-    this.crispyBadge = g.ui(pill(g, 0, 0, 'ic_flame', 'EXTRA CRISPY', { size: 11, h: 22, color: '#ff9a5c' }).setVisible(g.crispy));
+    this.crispyBadge = g.ui(pill(g, 0, 0, g.crispy ? 'ic_flame' : 'ic_scratch', g.crispy && g.scratch ? 'CRISPY, FROM SCRATCH' : g.scratch ? 'FROM SCRATCH' : 'EXTRA CRISPY', { size: 11, h: 22, color: g.crispy ? '#ff9a5c' : CSS.cream }).setVisible(g.crispy || g.scratch));
     this.kills = g.ui(pill(g, 0, 0, 'en_crumb', '0', { size: 14, h: 28 }));
-    this.aged = g.bagel.quirkId === 'aged' ? g.ui(pill(g, 0, 0, 'ic_bk_oven', '+30%', { size: 14, h: 28, color: CSS.gold })) : null;
+    this.aged = g.bagel.quirkId === 'aged' ? g.ui(pill(g, 0, 0, 'ic_bk_oven', '+45%', { size: 14, h: 28, color: CSS.gold })) : null;
     this.pause = g.ui(button(g, 0, 0, 36 * S, 36 * S, 'II', () => g.panels.openPause(), { color: COLORS.panelLight, textColor: CSS.cream, size: 16, radius: 11 }));
     this.build = g.ui(g.add.container(0, 0));
     this.bossBg = g.ui(g.add.graphics().setVisible(false));
@@ -123,7 +123,7 @@ export class Hud {
       this.level.setFontSize(Math.round((run.level >= 10 ? 15 : 17) * S));
     }
     setLabel(this.kills, `${run.kills}`);
-    if (this.aged) setLabel(this.aged, `+${run.agedPct}%`);
+    if (this.aged) setLabel(this.aged, `${run.agedPct < 0 ? '' : '+'}${run.agedPct}%`);
     this.drawBuildRow();
     const b = g.foes.boss ?? g.foes.mini;
     const show = !!b && b.alive;

@@ -1,4 +1,4 @@
-import { CSS, S } from '../config';
+import { CSS, DEBUG, S } from '../config';
 import { flash, reducedFlash, shake } from '../settings';
 import { ENEMIES, RUN, type EnemyDef, type EnemyKind } from '../data';
 import { Enemy } from '../entities';
@@ -12,7 +12,9 @@ import { CROWD_HP, CHARGE_TIME, WAVE_GAP, CRISPY_HP, ENDLESS_BOSS_EVERY, ENDLESS
 /** Spatial grid cell size for hit checks and crowd separation. */
 const CELL = 48;
 /** Jalapeño Cheddar's Spicy: chance per hit, burn time, and burn damage per tick as a share of the hit. */
-const SPICY_CHANCE = 0.1;
+const SPICY_CHANCE = 0.15;
+/** A burning enemy that falls passes its fire to the nearest enemy within this reach (1.0). */
+const SPICY_SPREAD = 90;
 const BURN_TIME = 3;
 const BURN_TICK = 0.5;
 const BURN_SHARE = 0.3;
@@ -211,7 +213,7 @@ export class Enemies {
     e.kind = kind;
     e.x = x;
     e.y = y;
-    e.maxHp = e.hp = def.hp * (def.flat ? 1 : hpMult) * (g.crispy ? CRISPY_HP : 1);
+    e.maxHp = e.hp = def.hp * (def.flat ? 1 : hpMult) * (g.crispy ? CRISPY_HP : 1) * (DEBUG.tough || (g.stage.tough ?? 1));
     e.speed = def.speed * (0.9 + Math.random() * 0.2);
     e.dmg = def.dmg * g.stage.dmg;
     e.radius = def.radius;
@@ -235,7 +237,7 @@ export class Enemies {
     e.faint = false;
     e.sq = e.dropT = e.roarT = 0;
     // A shield soaks up more as the run goes on, like health.
-    e.shield = def.shield ? def.shield * hpMult * (g.crispy ? CRISPY_HP : 1) : 0;
+    e.shield = def.shield ? def.shield * hpMult * (g.crispy ? CRISPY_HP : 1) * (DEBUG.tough || (g.stage.tough ?? 1)) : 0;
     e.phaseN = 0;
     e.guard = false;
     e.prevAtk = e.attackT;
@@ -611,6 +613,13 @@ export class Enemies {
       run.raisinKills = 0;
       g.player.hp = Math.min(g.stats.maxHp, g.player.hp + 1);
     }
+    // Jalapeño Cheddar: fire jumps from a fallen enemy to its nearest neighbour, so it runs through a crowd.
+    if (g.bagel.quirkId === 'spicy' && e.burnUntil > g.now) {
+      const next = this.nearest(e.x, e.y, SPICY_SPREAD);
+      if (next && next.burnUntil <= g.now) this.ignite(next, e.burnDmg / BURN_SHARE);
+    }
+    // Garlic: the elites and mini-bosses it brings down always leave a health pack.
+    if (g.bagel.quirkId === 'ward' && ENEMIES[e.kind].flat && e.kind !== g.stage.boss.kind) loot.drop('heal', e.x, e.y + 10, 30);
     sfx(KILL_SFX[e.kind]);
     const big = e.radius > 20;
     const def = ENEMIES[e.kind];

@@ -19,6 +19,7 @@ export function writeSnapshot(g: GameScene): void {
     quick: g.quick,
     endless: g.endless,
     crispy: g.crispy,
+    ...(g.scratch ? { scratch: true } : {}),
     ...(g.daily ? { daily: g.daily.date, dailyScored: g.dailyScored } : {}),
     chestsOpened: r.chestsOpened,
     seedN: r.seedN,

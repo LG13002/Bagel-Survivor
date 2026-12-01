@@ -1,6 +1,7 @@
-import { BAGELS, STAGES, WEAPONS, stageById, type BagelDef, type StageDef, type WeaponDef, type WeaponId } from './data';
+import { BAGELS, BAKERY, STAGES, WEAPONS, stageById, type BagelDef, type StageDef, type WeaponDef, type WeaponId } from './data';
 import { fmtTime } from './config';
 import type { SaveData } from './save';
+import type { ComboDef } from './weapons';
 
 /** Preview builds (VITE_PREVIEW=1, used for the playable preview link) open every stage, and the newest bagels, so they can be tried right away. */
 const PREVIEW = import.meta.env.VITE_PREVIEW === '1';
@@ -38,6 +39,10 @@ export function goalStatus(save: SaveData, b: BagelDef): GoalStatus {
       const best = stageBestTime(save, g.stage ?? 'stage1');
       return { done: best >= g.target, frac: Math.min(1, best / g.target), progress: `best ${fmtTime(best)} of ${fmtTime(g.target)}` };
     }
+    case 'stagebagels': {
+      const n = clearedWith(save, g.stage ?? 'stage1').length;
+      return { done: n >= g.target, frac: Math.min(1, n / g.target), progress: `${Math.min(n, g.target)} of ${g.target}` };
+    }
     case 'rainbow': {
       const n = rainbowStages(save);
       return { done: n >= g.target, frac: Math.min(1, n / g.target), progress: `${n} of ${g.target}` };
@@ -47,20 +52,23 @@ export function goalStatus(save: SaveData, b: BagelDef): GoalStatus {
   }
 }
 
+/** The bagels that have cleared a stage, in any mode (from the bests). */
+export function clearedWith(save: SaveData, stage: string): string[] {
+  const bagels = new Set<string>();
+  for (const [k, b] of Object.entries(save.best ?? {})) {
+    const [key, bagel] = k.split(':');
+    if (b.cleared && key.replace(/[qex]+$/, '') === stage) bagels.add(bagel);
+  }
+  return [...bagels];
+}
+
 /**
  * Rainbow's goal: how many stages can be matched to a clear by a different bagel each.
  * Clears come from the bests (any mode), so a bagel that cleared two stages still counts for only one.
  */
 export function rainbowStages(save: SaveData): number {
-  // The first three stages only: the goal was set before the Pantry existed, and stays as it was.
-  const byStage = STAGES.slice(0, 3).map((st) => {
-    const bagels = new Set<string>();
-    for (const [k, b] of Object.entries(save.best ?? {})) {
-      const [key, bagel] = k.split(':');
-      if (b.cleared && key.replace(/[qex]+$/, '') === st.id) bagels.add(bagel);
-    }
-    return [...bagels];
-  });
+  // Every stage since 1.0 (it was the first three): the owner wanted the secret bagel to take the whole game.
+  const byStage = STAGES.filter((st) => st.built).map((st) => clearedWith(save, st.id));
   // Small brute force: the most stages that can each get their own bagel.
   let bestN = 0;
   const walk = (i: number, used: Set<string>, n: number) => {
@@ -78,6 +86,27 @@ export function rainbowStages(save: SaveData): number {
   };
   walk(0, new Set(), 0);
   return bestN;
+}
+
+/**
+ * What a save knows of a secret combo: found, and which of its two evolutions have ever been made (read from the
+ * Cookbook, so saves from before 1.0 see their half-recipes too). A found combo counts both halves.
+ */
+export function comboKnown(save: SaveData, def: ComboDef): { found: boolean; keep: boolean; drop: boolean; any: boolean } {
+  const found = (save.secrets ?? []).includes(def.id);
+  const keep = found || save.cookbook.includes(def.keep);
+  const drop = found || save.cookbook.includes(def.drop);
+  return { found, keep, drop, any: keep || drop };
+}
+
+/**
+ * The stage is tuned around more Bakery than this save has bought (1.0): the stage card and a loss there point to
+ * the Bakery. A stage's `bakery` is a rank; the save is under it when its ranks add up to less than that rank in
+ * every upgrade.
+ */
+export function underBaked(save: SaveData, st: StageDef): boolean {
+  const need = (st.bakery ?? 0) * BAKERY.length;
+  return need > 0 && BAKERY.reduce((a, u) => a + Math.min(u.costs.length, save.upgrades[u.id] ?? 0), 0) < need;
 }
 
 /** Endless and Extra Crispy open for a stage once it has been cleared (always open in preview builds). */

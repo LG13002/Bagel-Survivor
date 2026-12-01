@@ -53,6 +53,9 @@ export const DEBUG = {
   speed: Math.max(1, Math.min(20, Number(params.get('speed')) || 1)),
   god: params.has('god'),
   start: Number(params.get('t')) || 0,
+  /** Bots tuning the stage dials: `?hurt=1.4&tough=1.2` replace the stage's own `hurt` and `tough` for that page. */
+  hurt: Number(params.get('hurt')) || 0,
+  tough: Number(params.get('tough')) || 0,
 };
 
 export function fmtTime(sec: number): string {

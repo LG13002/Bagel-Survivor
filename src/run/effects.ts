@@ -139,7 +139,7 @@ export class Effects {
   hitSpark(x: number, y: number, id: FxId): void {
     if (this.particles > this.cap(110)) return;
     // Damage-over-time weapons tick a lot, so they spark less often.
-    if ((id === 'puddle' || id === 'jar' || id === 'storm' || id === 'combo' || id === 'whisk') && Math.random() < 0.6) return;
+    if ((id === 'puddle' || id === 'jar' || id === 'storm' || id === 'combo' || id === 'whisk' || id === 'twister' || id === 'evroll') && Math.random() < 0.6) return;
     const tweens = this.g.tweens;
     const part = (tex: string, tint: number, scale: number, dx: number, dy: number, ms: number, rot = 0, depth = 41) => {
       const im = this.fx(tex, x, y, depth).setTint(tint).setRotation(rot);
@@ -204,6 +204,22 @@ export class Effects {
       case 'toastjam': // crumbs and a jam splat
         spray('dot', 0xe9b56a, 2, 14, 0.35, 220, 6);
         spray('dot', 0xb0407a, 2, 12, 0.4, 240, 4);
+        break;
+      case 'evroll': // sparks and a flake of crust
+        spray('dot', 0xff8a3a, 2, 14, 0.4, 220);
+        spray('chip', 0xf6d38c, 1, 12, 0.5, 220);
+        break;
+      case 'twister': // a foam ring with a coffee drop
+        pop('hitring', 0xf3dcc0, 0.25, 0.75, 180);
+        spray('dot', 0xc8601e, 1, 12, 0.4, 220);
+        break;
+      case 'slicedice': // crossed silver slices
+        pop('streak', 0xf0f4f8, 0.6, 1.3, 130, rnd());
+        pop('streak', 0xff6a4a, 0.5, 1.1, 130, rnd());
+        break;
+      case 'seedwaffle': // a dusty puff and hot seeds
+        pop('hitring', 0xffd27a, 0.3, 0.8, 190);
+        spray('dot', 0xff8a3a, 2, 14, 0.35, 220);
         break;
       case 'combo': // a pink swipe through a cream splat
         if (Math.random() < 0.5) pop('streak', 0xff9a7a, 0.8, 1.4, 160, rnd());

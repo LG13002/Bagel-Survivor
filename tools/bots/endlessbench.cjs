@@ -26,7 +26,7 @@ const SPEED = Number(process.env.SPEED || 8);
     Object.defineProperty(pl, 'hp', { get: half, set: () => {}, configurable: true });
     g.damagePlayer = (d) => {
       if (g.paused || g.now < pl.invulnUntil) return;
-      if (g.crispy) d *= 1.25;
+      d *= g.hurtMult ? g.hurtMult() : g.crispy ? 1.25 : 1; // the stage's hurt dial and Extra Crispy
       const armor = g.run.armor + (g.toppings.get('frosting') ?? 0);
       if (armor) d = Math.max(d * 0.5, d - armor);
       g.__hurt += d;

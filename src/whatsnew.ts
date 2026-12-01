@@ -1,11 +1,11 @@
 // The "What's new" card: shown once on the menu after an update, and any time from Settings.
 // Keep it to two or three short lines about what a player will notice.
 export const WHATS_NEW: { title: string; lines: string[] } = {
-  title: 'Ready for friends',
+  title: 'Version 1.0!',
   lines: [
-    'Skip: pass on a level-up hand and heal a little instead.',
-    'Bigger buttons and text, and every blink follows the Flashing setting.',
-    'Settings, About has Copy game info, for when something goes wrong.',
-    'A balance pass over every weapon, bagel and stage.',
+    'The later stages hit harder. Bakery upgrades matter more, and the top ranks cost more.',
+    'Four new secret recipes. Goals, Secrets shows the halves you have found.',
+    'Any chest merges a secret recipe now, not just a gold toaster.',
+    'From Scratch: replay a cleared stage with no upgrades, for a stamp.',
   ],
 };

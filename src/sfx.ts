@@ -229,6 +229,21 @@ export function hitSfx(id: string): void {
       noise(0.05, 0.12, 1900 * j, { type: 'bandpass' });
       tone('sine', 360 * j, 600, 0.06, 0.07);
       break;
+    case 'evroll': // a knock with a crackle
+      tone('triangle', 240 * j, 150, 0.05, 0.1);
+      noise(0.05, 0.08, 3200 * j, { type: 'highpass' });
+      break;
+    case 'twister': // a hissing whoosh
+      noise(0.08, 0.08, 1700 * j, { type: 'bandpass', freq1: 3200 });
+      break;
+    case 'slicedice': // two quick slices
+      noise(0.03, 0.09, 5600 * j, { type: 'highpass' });
+      tone('triangle', 2100 * j, 1500, 0.035, 0.04);
+      break;
+    case 'seedwaffle': // a thud with a tick on top
+      tone('sine', 170 * j, 90, 0.07, 0.13);
+      tone('square', 1200 * j, 900, 0.02, 0.03);
+      break;
     case 'combo': // squelchy slap
       noise(0.06, 0.12, 900 * j, { type: 'bandpass' });
       tone('sine', 440 * j, 260, 0.06, 0.07);

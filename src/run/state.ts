@@ -18,6 +18,8 @@ export interface RunResult {
   endless?: boolean;
   cleared?: boolean;
   crispy?: boolean;
+  /** Played From Scratch (an empty Bakery). */
+  scratch?: boolean;
   time: number;
   level: number;
   kills: number;

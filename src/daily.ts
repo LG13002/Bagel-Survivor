@@ -1,6 +1,6 @@
 // The Daily Run: one run a day that is the same on every phone. The day's stage, bagel and twist come from the date
 // alone, and the results never leave the phone (no server, no accounts).
-import { BAGELS, BAKERY, STAGES } from './data';
+import { BAGELS, BAKERY, STAGES, type StageDef } from './data';
 import type { SaveData } from './save';
 
 export type TwistId = 'elites' | 'seeds' | 'rush' | 'glass' | 'lucky' | 'bargain' | 'fast';
@@ -26,9 +26,15 @@ export const DAILY_PAY = 30;
 export const STREAK_PAY = 5;
 export const STREAK_PAY_DAYS = 5;
 
-/** Everyone plays the Daily with the same kit, whatever they own: every Bakery upgrade at this rank. */
+/** Everyone plays the Daily with the same kit, whatever they own: every Bakery upgrade at this rank, or at the rank
+ * the day's stage is tuned around when that is higher (1.0: later stages expect more of the Bakery). */
 const KIT_RANK = 2;
-export const DAILY_KIT: Record<string, number> = Object.fromEntries(BAKERY.map((u) => [u.id, KIT_RANK]));
+export function kitRank(stage: StageDef): number {
+  return Math.max(KIT_RANK, stage.bakery ?? 0);
+}
+export function dailyKit(stage: StageDef): Record<string, number> {
+  return Object.fromEntries(BAKERY.map((u) => [u.id, kitRank(stage)]));
+}
 
 export interface Daily {
   /** Local date, YYYY-MM-DD. */

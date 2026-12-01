@@ -222,6 +222,8 @@ export interface StageDef {
   dark?: boolean;
   /** Dough multiplier for runs on this stage. */
   dough: number;
+  /** 1.0: the Bakery rank this stage is tuned around (0 = none). The stage card warns below it, and the Daily's kit rises to it. */
+  bakery?: number;
   /** XP multiplier for every seed picked up on this stage (default 1). */
   xp?: number;
   // Difficulty dials
@@ -233,6 +235,11 @@ export interface StageDef {
   spawnRate: number;
   /** Contact damage multiplier for every enemy. */
   dmg: number;
+  /** 1.0: everything that hurts you on this stage (touch, shots, hazards) hits this much harder (default 1). Later stages
+   * are tuned around owning Bakery upgrades: bigger hits are what keep Hard Crust's flat block from cancelling the ramp. */
+  hurt?: number;
+  /** 1.0: health multiplier for every enemy on this stage, elites and bosses included (default 1). */
+  tough?: number;
   // Cast
   mix: MixStep[];
   /** The ring waves every 30s after the mini-boss: alternating kinds. */
@@ -304,10 +311,13 @@ export const STAGES: StageDef[] = [
     ice: true,
     frost: true,
     mug: true,
-    dough: 1.5,
+    dough: 1.2,
+    bakery: 1,
     hpGrowth: 160,
     // Contact damage trimmed so hazards and the new elites carry the extra difficulty (bot: ~12% more damage taken than Stage 1).
     dmg: 0.94,
+    hurt: 1.2,
+    tough: 1.1,
     mix: [
       { until: 45, table: [['fcrumb', 1]] },
       { until: 90, table: [['fcrumb', 65], ['popsicle', 35]] },
@@ -342,12 +352,15 @@ export const STAGES: StageDef[] = [
     coils: true,
     grease: true,
     posts: true,
-    dough: 2,
+    dough: 1.4,
+    bakery: 2,
     // The owner asked for a slightly harder oven after playing Part 2: 10% less XP.
     xp: 0.9,
     hpGrowth: 145,
     // Bot benchmark with the full cast: about 11% more damage taken per minute than the Freezer (target +10%).
     dmg: 1.06,
+    hurt: 1.35,
+    tough: 1.15,
     spawnRate: 1.04,
     mix: [
       { until: 45, table: [['ember', 1]] },
@@ -380,12 +393,15 @@ export const STAGES: StageDef[] = [
     shelves: true,
     cans: true,
     flour: true,
-    dough: 2.5,
+    dough: 1.6,
+    bakery: 3,
     xp: 0.9,
     hpGrowth: 135,
     // Bot benchmark (pin, storm and lox at 2:00 and 3:30, two passes): 27% more damage taken per minute than the oven
     // at 1.12, 7% more at 0.98. Shelves and cans carry the rest, so contact damage sits below the oven's.
     dmg: 0.94,
+    hurt: 1.55,
+    tough: 1.2,
     spawnRate: 1.04,
     mix: [
       { until: 45, table: [['dustbunny', 1]] },
@@ -420,10 +436,13 @@ export const STAGES: StageDef[] = [
     creep: true,
     crumbs: true,
     dark: true,
-    dough: 3,
+    dough: 1.8,
+    bakery: 4,
     xp: 0.9,
     hpGrowth: 125,
     dmg: 1.1,
+    hurt: 1.75,
+    tough: 1.3,
     spawnRate: 1.12,
     mix: [
       { until: 45, table: [['stalecrumb', 1]] },
@@ -458,7 +477,7 @@ export const MAX_SLOTS = 4;
 export type Quirk = 'none' | 'trail' | 'raisin' | 'tank' | 'aura' | 'dash' | 'aged' | 'spicy' | 'mixin' | 'ward' | 'twist';
 
 /** stageclear / stagetime: clear, or survive `target` seconds in, the goal's `stage`. */
-export type GoalKind = 'clear' | 'time' | 'kills' | 'noheal' | 'cookbook' | 'stageclear' | 'stagetime' | 'rainbow';
+export type GoalKind = 'clear' | 'time' | 'kills' | 'noheal' | 'cookbook' | 'stageclear' | 'stagetime' | 'stagebagels' | 'rainbow';
 
 export interface BagelDef {
   id: string;
@@ -528,7 +547,7 @@ export const BAGELS: BagelDef[] = [
     weapon: 'pin',
     quirk: 'Heals 1 health for every 20 enemies defeated. Starts with Rolling Pin.',
     quirkId: 'raisin',
-    goal: { kind: 'kills', target: 1000, text: 'Defeat 1,000 enemies in total' },
+    goal: { kind: 'kills', target: 5000, text: 'Defeat 5,000 enemies in total' },
     hp: 100,
     speed: 140,
     choices: 3,
@@ -556,7 +575,7 @@ export const BAGELS: BagelDef[] = [
     weapon: 'puddle',
     quirk: 'A tear-gas aura slows and hurts enemies near you. Starts with Cream Cheese Puddle.',
     quirkId: 'aura',
-    goal: { kind: 'cookbook', target: 3, text: 'Discover 3 evolutions' },
+    goal: { kind: 'cookbook', target: 6, text: 'Discover 6 evolutions' },
     hp: 90,
     speed: 140,
     choices: 3,
@@ -582,9 +601,9 @@ export const BAGELS: BagelDef[] = [
     name: 'Asiago',
     tex: 'bagel_asiago',
     weapon: 'puddle',
-    quirk: 'Aged: +1% damage every 10s, up to +30%. Starts with Cream Cheese Puddle.',
+    quirk: 'Aged: starts 10% weaker, then +1% damage every 5s, up to +45%. Starts with Cream Cheese Puddle.',
     quirkId: 'aged',
-    goal: { kind: 'stagetime', target: 180, stage: 'stage2', text: 'Survive 3:00 in the Freezer' },
+    goal: { kind: 'stagebagels', target: 3, stage: 'stage2', text: 'Clear the Freezer with 3 different bagels' },
     hp: 100,
     speed: 138,
     choices: 3,
@@ -596,7 +615,7 @@ export const BAGELS: BagelDef[] = [
     name: 'Jalapeño Cheddar',
     tex: 'bagel_jalapeno',
     weapon: 'coffee',
-    quirk: 'Spicy: hits have a 10% chance to set enemies on fire. Starts with Hot Coffee Splash.',
+    quirk: 'Spicy: 15% of hits set enemies on fire, and the fire spreads when they fall. Starts with Hot Coffee Splash.',
     quirkId: 'spicy',
     goal: { kind: 'stageclear', target: 1, stage: 'stage3', text: 'Clear the Toaster Oven' },
     hp: 95,
@@ -610,7 +629,7 @@ export const BAGELS: BagelDef[] = [
     name: 'Garlic',
     tex: 'bagel_garlic',
     weapon: 'pin',
-    quirk: 'Warding: +25% damage to elites and bosses. Starts with Rolling Pin.',
+    quirk: 'Warding: +35% damage to elites and bosses, and elites drop health. Starts with Rolling Pin.',
     quirkId: 'ward',
     goal: { kind: 'stageclear', target: 1, stage: 'stage4', text: 'Clear the Pantry' },
     hp: 100,
@@ -624,7 +643,7 @@ export const BAGELS: BagelDef[] = [
     name: 'Pretzel',
     tex: 'bagel_pretzel',
     weapon: 'storm',
-    quirk: 'Twisted: every 5th level-up, pick two cards. Starts with Seed Storm.',
+    quirk: 'Twisted: every 4th level-up, pick two cards. Starts with Seed Storm.',
     quirkId: 'twist',
     goal: { kind: 'stageclear', target: 1, stage: 'stage5', text: 'Clear the Bread Bin' },
     hp: 100,
@@ -640,7 +659,7 @@ export const BAGELS: BagelDef[] = [
     weapon: 'sesame', // replaced by a random open weapon at the start of each run
     quirk: 'Mix-in: starts with a random weapon and sees 4 cards on every level-up.',
     quirkId: 'mixin',
-    goal: { kind: 'rainbow', target: 3, text: 'Clear all 3 stages, each with a different bagel' },
+    goal: { kind: 'rainbow', target: 5, text: 'Clear all 5 stages, each with a different bagel' },
     hp: 100,
     speed: 140,
     choices: 4,
@@ -660,17 +679,17 @@ export interface UpgradeDef {
 }
 
 export const BAKERY: UpgradeDef[] = [
-  { id: 'hp', icon: 'ic_bk_crust', name: 'Thicker Crust', blurb: '+10 health a rank', costs: [20, 45, 90, 160, 260] },
-  { id: 'dmg', icon: 'ic_bk_oven', name: 'Hotter Oven', blurb: '+6% damage a rank', costs: [25, 55, 110, 190, 300] },
-  { id: 'speed', icon: 'ic_bk_rise', name: 'Quick Rise', blurb: '+4% speed a rank', costs: [15, 35, 70, 130, 210] },
-  { id: 'magnet', icon: 'ic_bk_sticky', name: 'Sticky Seeds', blurb: '+15% reach a rank', costs: [15, 35, 70, 130, 210] },
-  { id: 'proof', icon: 'ic_bk_proof', name: 'Proofing', blurb: '+3% seed XP a rank', costs: [20, 45, 90, 160, 260] },
+  { id: 'hp', icon: 'ic_bk_crust', name: 'Thicker Crust', blurb: '+10 health a rank', costs: [20, 60, 140, 300, 600] },
+  { id: 'dmg', icon: 'ic_bk_oven', name: 'Hotter Oven', blurb: '+6% damage a rank', costs: [25, 75, 170, 355, 690] },
+  { id: 'speed', icon: 'ic_bk_rise', name: 'Quick Rise', blurb: '+4% speed a rank', costs: [15, 45, 110, 245, 485] },
+  { id: 'magnet', icon: 'ic_bk_sticky', name: 'Sticky Seeds', blurb: '+15% reach a rank', costs: [15, 45, 110, 245, 485] },
+  { id: 'proof', icon: 'ic_bk_proof', name: 'Proofing', blurb: '+3% seed XP a rank', costs: [20, 60, 140, 300, 600] },
   // Extras (Phase 2)
-  { id: 'luck', icon: 'ic_bk_luck', name: 'Lucky Seed', blurb: '+5% luck a rank', costs: [25, 55, 110, 190, 300], tab: 1 },
-  { id: 'reroll', icon: 'ic_bk_reroll', name: 'Reroll Rack', blurb: '+1 reroll per run', costs: [30, 60, 110, 180, 270], tab: 1 },
-  { id: 'revive', icon: 'ic_bk_revive', name: 'Second Bake', blurb: 'Revive once per run', costs: [60, 120, 200, 300, 420], tab: 1 },
-  { id: 'armor', icon: 'ic_bk_armor', name: 'Hard Crust', blurb: '-1 damage each hit', costs: [25, 55, 110, 190, 300], tab: 1 },
-  { id: 'bin', icon: 'ic_bk_bin', name: 'Day-Old Bin', blurb: '+1 card to bin a run', costs: [30, 60, 110, 180, 270], tab: 1 },
+  { id: 'luck', icon: 'ic_bk_luck', name: 'Lucky Seed', blurb: '+5% luck a rank', costs: [25, 75, 170, 355, 690], tab: 1 },
+  { id: 'reroll', icon: 'ic_bk_reroll', name: 'Reroll Rack', blurb: '+1 reroll per run', costs: [30, 80, 170, 340, 625], tab: 1 },
+  { id: 'revive', icon: 'ic_bk_revive', name: 'Second Bake', blurb: 'Revive once per run', costs: [60, 160, 310, 560, 970], tab: 1 },
+  { id: 'armor', icon: 'ic_bk_armor', name: 'Hard Crust', blurb: '-1 damage each hit', costs: [25, 75, 170, 355, 690], tab: 1 },
+  { id: 'bin', icon: 'ic_bk_bin', name: 'Day-Old Bin', blurb: '+1 card to bin a run', costs: [30, 80, 170, 340, 625], tab: 1 },
 ];
 
 export type EnemyKind =
