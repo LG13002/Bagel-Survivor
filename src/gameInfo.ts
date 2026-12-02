@@ -1,7 +1,7 @@
 // "Copy game info" (Settings, About) and the home-screen check. The info is a few plain lines a tester can paste
 // into a message when something goes wrong: the version, the screen, how the game was opened, a few counts and the
 // last errors the page saw. Nothing personal is in it: no name, no place, no save code.
-import { VERSION } from './config';
+import { VERSION, ZIP } from './config';
 import { STAGES } from './data';
 import { load } from './save';
 
@@ -57,7 +57,7 @@ export function gameInfo(): string {
   }
   return [
     `Everything Bagel ${VERSION} (save ${s.v ?? '?'})`,
-    `${system()}, ${standalone() ? 'home screen' : 'browser tab'}`,
+    `${system()}, ${ZIP ? 'zip build' : standalone() ? 'home screen' : 'browser tab'}`,
     `Screen ${window.innerWidth}x${window.innerHeight} at ${window.devicePixelRatio}x`,
     `Runs ${s.stats?.runs ?? 0}, clears per stage ${clears}, bagels ${s.unlocked.length}, Bakery ranks ${ranks}`,
     `Settings: shake ${st?.shake ?? 'on'}, flashing ${st?.flash ?? 'normal'}, saver ${st?.saver ? 'on' : 'off'}, lefty ${st?.lefty ? 'on' : 'off'}, tips ${st?.tips === false ? 'off' : 'on'}`,

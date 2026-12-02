@@ -1,6 +1,6 @@
 import { dailyFor, dailyStreak, today } from './daily';
 import Phaser from 'phaser';
-import { COLORS, S } from './config';
+import { COLORS, S, ZIP } from './config';
 import { GameScene } from './scenes/GameScene';
 import { MenuScene } from './scenes/MenuScene';
 import { ResultsScene } from './scenes/ResultsScene';
@@ -81,7 +81,8 @@ face.load().catch(() => {}).then(start);
 document.addEventListener('gesturestart', (e) => e.preventDefault());
 document.addEventListener('dblclick', (e) => e.preventDefault());
 
-if ('serviceWorker' in navigator && import.meta.env.PROD) {
+// Not in the zip build: the site that hosts it serves its own files, and a cached copy would outlive a new upload.
+if ('serviceWorker' in navigator && import.meta.env.PROD && !ZIP) {
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('./sw.js').catch(() => {});
     // The very first visit loads before the service worker is in charge, so nothing has been saved for
