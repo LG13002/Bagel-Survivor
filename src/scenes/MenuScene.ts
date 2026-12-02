@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { Face } from '../face';
-import { COLORS, CSS, S, VERSION, fmtTime, safeInsets } from '../config';
+import { COLORS, CSS, S, VERSION, ZIP, fmtTime, safeInsets } from '../config';
 import { BAGELS, BAKERY, ENEMIES, ENEMY_BOOK, STAGES, TOPPINGS, WEAPONS, stageById, type StageDef, type WeaponId } from '../data';
 import { CHALLENGES, GOLDEN, claimGoals, unseenGoals } from '../goals';
 import { COMBOS, type ComboId } from '../weapons';
@@ -46,7 +46,7 @@ function bestText(label: string, best: BestScore | undefined, endless: boolean, 
   return `${head}: ${fmtTime(best.time)}${dot}${best.kills} kills`;
 }
 
-/** Preview builds run inside another page, where adding to the home screen makes no sense. `?a2hs` shows the card anyway. */
+/** Preview and zip builds run inside another page, where adding to the home screen makes no sense. `?a2hs` shows the card anyway. */
 const PREVIEW = import.meta.env.VITE_PREVIEW === '1';
 const FORCE_A2HS = new URLSearchParams(window.location.search).has('a2hs');
 
@@ -126,7 +126,7 @@ export class MenuScene extends Phaser.Scene {
     // Opened in a browser tab on a phone: one card, once, on how to put the game on the home screen. It comes
     // first because progress made in the tab does not follow the game to its home-screen icon on an iPhone.
     const kind = phoneKind();
-    if (!save.a2hs && ((kind && !standalone() && !PREVIEW) || FORCE_A2HS)) {
+    if (!save.a2hs && ((kind && !standalone() && !PREVIEW && !ZIP) || FORCE_A2HS)) {
       save.a2hs = true;
       // The version note is for players who know the game; this one may be their first screen.
       if (!played) save.seenVersion = VERSION;
