@@ -24,15 +24,18 @@ export interface World {
 }
 
 /** Hit sound and spark id: a weapon, or one of the secret combos. */
-export type FxId = WeaponId | 'combo' | 'toastjam';
+export type FxId = WeaponId | ComboId;
+
+/** The secret combos: 'combo' is Lox and Schmear, the first one. */
+export type ComboId = 'combo' | 'toastjam' | 'evroll' | 'twister' | 'slicedice' | 'seedwaffle';
 
 /**
- * A secret combo evolution: two evolved weapons merge into one on the next gold toaster. The merged weapon lives on
+ * A secret combo evolution: two evolved weapons merge into one on the next chest of either kind. The merged weapon lives on
  * `keep` (its `combo` flag is set) and `drop` leaves the build, freeing a slot. `id` is the name it goes by in
  * `save.secrets` and as a hit sound and spark.
  */
 export interface ComboDef {
-  id: 'combo' | 'toastjam';
+  id: ComboId;
   name: string;
   icon: string;
   blurb: string;
@@ -42,9 +45,19 @@ export interface ComboDef {
 export const COMBOS: ComboDef[] = [
   { id: 'combo', name: 'Lox and Schmear', icon: 'ic_loxschmear', blurb: 'A spinning storm of lox and cream cheese that pulls enemies in.', keep: 'lox', drop: 'puddle' },
   { id: 'toastjam', name: 'Toast and Jam', icon: 'ic_toastjam', blurb: 'Raining toast lands in jam pools that splash.', keep: 'toastpop', drop: 'jar' },
+  // 1.0: four more, so every weapon has a partner.
+  { id: 'evroll', name: 'Everything Roll', icon: 'ic_evroll', blurb: 'Rolling pins wrapped in flaming seeds that leave a line of fire.', keep: 'pin', drop: 'storm' },
+  { id: 'twister', name: 'Cappuccino Twister', icon: 'ic_twister', blurb: 'Tornadoes of scalding foam that pull enemies in and throw coffee.', keep: 'whisk', drop: 'coffee' },
+  { id: 'slicedice', name: 'Slice and Dice', icon: 'ic_slicedice', blurb: 'Wheels that never stop, and throw a fan of knives at every bounce.', keep: 'cutter', drop: 'knife' },
+  { id: 'seedwaffle', name: 'Seeded Waffle', icon: 'ic_seedwaffle', blurb: 'Every stamp fires a ring of seeds, and a second stamp lands where your seeds are hitting.', keep: 'iron', drop: 'sesame' },
 ];
 /** The first combo, Lox and Schmear. */
 export const COMBO = COMBOS[0];
+/** The combo a weapon belongs to (as either half), and its partner weapon. Every weapon has one. */
+export function comboOf(id: WeaponId): { def: ComboDef; partner: WeaponId } | undefined {
+  const def = COMBOS.find((c) => c.keep === id || c.drop === id);
+  return def && { def, partner: def.keep === id ? def.drop : def.keep };
+}
 
 const GOLD_TINT = 0xffe7a0;
 /** Evolved projectiles change color (the fire seeds already have their own texture). */
@@ -141,6 +154,44 @@ interface Bullet {
   life: number;
   pierce: number;
   hit: Set<Enemy>;
+}
+
+/** Simple straight shots a combo adds to a weapon that has none of its own (knives off a wheel, seeds off a stamp). */
+class Volley {
+  private list: Bullet[] = [];
+  constructor(private w: World, private cap: number) {}
+  fire(tex: string, x: number, y: number, angle: number, speed: number, dmg: number, pierce: number, life: number, scale = 1, tint?: number): void {
+    if (this.list.length >= this.cap) return;
+    const img = this.w.img(tex, x, y, 20);
+    img.setRotation(angle).setData('dmg', dmg).setScale(img.scaleX * scale);
+    if (tint !== undefined) img.setTint(tint);
+    this.list.push({ img, x, y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, life, pierce, hit: new Set() });
+  }
+  update(dt: number, r: number, strike: (e: Enemy, dmg: number, kx: number, ky: number) => void, trail?: (x: number, y: number) => void): void {
+    for (let i = this.list.length - 1; i >= 0; i--) {
+      const b = this.list[i];
+      b.x += b.vx * dt;
+      b.y += b.vy * dt;
+      b.life -= dt;
+      b.img.setPosition(b.x, b.y);
+      trail?.(b.x, b.y);
+      const d = Math.hypot(b.vx, b.vy) || 1;
+      this.w.query(b.x, b.y, r, (e) => {
+        if (b.pierce <= 0 || b.hit.has(e)) return;
+        b.hit.add(e);
+        b.pierce--;
+        strike(e, b.img.getData('dmg') as number, (b.vx / d) * 50, (b.vy / d) * 50);
+      });
+      if (b.pierce <= 0 || b.life <= 0) {
+        b.img.destroy();
+        this.list.splice(i, 1);
+      }
+    }
+  }
+  destroy(): void {
+    this.list.forEach((b) => b.img.destroy());
+    this.list = [];
+  }
 }
 
 class SesameShot extends Weapon {
@@ -522,17 +573,30 @@ interface RollingPin {
   life: number;
   hit: Set<Enemy>;
   size: number;
+  drip: number;
 }
 
-class RollingPinW extends Weapon {
+/** Everything Roll's numbers (measured against Baker's Dozen and Everything Inferno side by side). */
+const ROLL = { cd: 3.4, pin: 28, seeds: 8, ringR: 92, seed: 16, every: 0.11, fireR: 13, fireLife: 1.5, fire: 10, cap: 90 };
+/** Cappuccino Twister's numbers. */
+const TWIST = { n: 2, r: 88, dmg: 17, pull: 700, splashCd: 1.3, splashR: 125, splash: 22 };
+/** Slice and Dice's numbers. */
+const DICE = { wheel: 21, fan: 7, spread: 0.2, knife: 20, flickCd: 0.9, cap: 70 };
+/** Seeded Waffle's numbers. */
+const SEEDW = { seedCd: 0.14, seed: 16, ring: 14, ringDmg: 20, second: 0.75, markFor: 2 };
+
+class RollingPinW extends PoolWeapon {
   private pins: RollingPin[] = [];
+  /** Everything Roll: flaming seeds circling the bagel. */
+  private orbs: Phaser.GameObjects.Image[] = [];
   update(dt: number): void {
     const s = this.w.stats;
     const lv = this.level;
     const p = this.w.player;
     const size = (lv >= 5 || this.evolved ? 1.5 : 1) * s.area;
-    const dmg = (this.evolved ? 32 : 21.5 * (lv >= 3 ? 1.5 : 1)) * s.damage;
-    if (this.tick(dt, (this.evolved ? 3.8 : 3) * s.cooldown)) {
+    const dmg = (this.combo ? ROLL.pin : this.evolved ? 32 : 21.5 * (lv >= 3 ? 1.5 : 1)) * s.damage;
+    if (this.combo) this.roll(dt);
+    if (this.tick(dt, (this.combo ? ROLL.cd : this.evolved ? 3.8 : 3) * s.cooldown)) {
       // Roll toward the nearest enemy (falls back to the direction of travel).
       const aim = this.aim(420);
       const base = Math.atan2(aim.y, aim.x);
@@ -546,8 +610,9 @@ class RollingPinW extends Weapon {
       this.w.playSfx('pin');
       for (const a of angles) {
         const img = this.style(this.w.img('pin', p.x, p.y, 19));
+        if (this.combo) img.setTint(0xffb070);
         img.setScale(img.scaleX * size).setRotation(a + Math.PI / 2);
-        this.pins.push({ img, x: p.x, y: p.y, dx: Math.cos(a), dy: Math.sin(a), life: 2.4, hit: new Set(), size });
+        this.pins.push({ img, x: p.x, y: p.y, dx: Math.cos(a), dy: Math.sin(a), life: 2.4, hit: new Set(), size, drip: 0 });
       }
     }
     for (let i = this.pins.length - 1; i >= 0; i--) {
@@ -557,6 +622,14 @@ class RollingPinW extends Weapon {
       pin.life -= dt;
       pin.img.setPosition(pin.x, pin.y);
       this.trail(pin.x, pin.y, 0.35);
+      // Everything Roll: a short line of fire behind each pin.
+      if (this.combo) {
+        pin.drip -= dt;
+        if (pin.drip <= 0 && this.pools.length < ROLL.cap) {
+          pin.drip = ROLL.every;
+          this.addPool(this.w.img('fire_pool', pin.x, pin.y, 2).setAlpha(0.65), pin.x, pin.y, ROLL.fireR * s.area, ROLL.fireLife * s.dur);
+        }
+      }
       // Wobble the pin a little to sell the roll.
       pin.img.setScale(pin.img.getData('base') * pin.size, pin.img.getData('base') * pin.size * (0.85 + 0.15 * Math.sin(pin.life * 30)));
       this.w.query(pin.x, pin.y, 30 * pin.size, (e) => {
@@ -575,10 +648,32 @@ class RollingPinW extends Weapon {
         this.pins.splice(i, 1);
       }
     }
+    if (this.combo) this.soak(dt, ROLL.fire * s.damage);
+  }
+  /** Everything Roll: the ring of flaming seeds round the bagel (what is left of Everything Inferno). */
+  private roll(dt: number): void {
+    const s = this.w.stats;
+    const p = this.w.player;
+    while (this.orbs.length < ROLL.seeds) this.orbs.push(this.w.img('seed_fire', p.x, p.y, 21));
+    const r = ROLL.ringR * s.area;
+    const dmg = ROLL.seed * s.damage;
+    for (let i = 0; i < this.orbs.length; i++) {
+      const a = this.w.now * 3 + (i / this.orbs.length) * Math.PI * 2;
+      const x = p.x + Math.cos(a) * r;
+      const y = p.y + Math.sin(a) * r;
+      this.orbs[i].setPosition(x, y).setRotation(a + Math.PI / 2);
+      if (Math.random() < 0.08) this.w.trailDot(x, y, 0xff7a2a);
+      this.w.query(x, y, 9 * s.area, (e) => {
+        this.strike(e, dmg, Math.cos(a) * 90, Math.sin(a) * 90, 'storm', 0.45);
+      });
+    }
   }
   destroy(): void {
+    super.destroy();
     this.pins.forEach((p) => p.img.destroy());
     this.pins = [];
+    this.orbs.forEach((o) => o.destroy());
+    this.orbs = [];
   }
 }
 
@@ -848,13 +943,17 @@ interface Wheel {
 class PizzaCutter extends PoolWeapon {
   private wheels: Wheel[] = [];
   private seq = 0;
+  /** Slice and Dice: the knives the wheels throw. */
+  private knives = new Volley(this.w, DICE.cap);
+  private flickT = 0.5;
   update(dt: number): void {
     const s = this.w.stats;
     const lv = this.level;
     const ev = this.evolved;
     const p = this.w.player;
     const size = (lv >= 5 || ev ? 1.3 : 1) * s.area;
-    const dmg = (ev ? 20 : 12 * (lv >= 3 ? 1.5 : 1)) * s.damage;
+    const dmg = (this.combo ? DICE.wheel : ev ? 20 : 12 * (lv >= 3 ? 1.5 : 1)) * s.damage;
+    const flick = this.combo && this.tick2(dt, DICE.flickCd * s.cooldown);
     // Pizza Party keeps its three wheels rolling for good; a lost one is thrown again.
     const want = (ev ? 3 : 1 + (lv >= 4 ? 1 : 0)) + s.proj;
     if (ev ? this.wheels.length < want && this.tick(dt, 0.5) : this.tick(dt, 2.7 * s.cooldown)) {
@@ -882,6 +981,17 @@ class PizzaCutter extends PoolWeapon {
         wh.left--;
         this.bounced = true;
         this.w.playSfx('ting');
+        // Slice and Dice: a fan of knives flies off the bounce, the way the wheel is now heading.
+        if (this.combo) {
+          const base = Math.atan2(wh.vy, wh.vx);
+          for (let k = 0; k < DICE.fan; k++) this.knife(wh.x, wh.y, base + (k - (DICE.fan - 1) / 2) * DICE.spread);
+          this.w.playSfx('clatter');
+        }
+      }
+      // Between bounces each wheel flicks one knife at whatever is nearest to it.
+      if (flick) {
+        const e = this.w.nearest(wh.x, wh.y, 300);
+        if (e) this.knife(wh.x, wh.y, Math.atan2(e.y - wh.y, e.x - wh.x));
       }
       wh.img.setPosition(wh.x, wh.y).setRotation(wh.img.rotation + 16 * dt);
       this.trail(wh.x, wh.y, 0.4);
@@ -903,11 +1013,26 @@ class PizzaCutter extends PoolWeapon {
       }
     }
     if (ev) this.soak(dt, 8 * s.damage);
+    if (this.combo)
+      this.knives.update(dt, 10 * s.area, (e, d, kx, ky) => this.strike(e, d * s.damage, kx, ky), (x, y) => {
+        if (Math.random() < 0.2) this.w.trailDot(x, y, 0xf0f4f8);
+      });
+  }
+  private tick2(dt: number, cd: number): boolean {
+    this.flickT -= dt;
+    if (this.flickT > 0) return false;
+    this.flickT = Math.max(0.05, cd);
+    return true;
+  }
+  private knife(x: number, y: number, angle: number): void {
+    const s = this.w.stats;
+    this.knives.fire('knife_w', x, y, angle, 640 * s.shot, DICE.knife, 99, 1.0, 1.2 * s.area, 0xbfe0ff);
   }
   destroy(): void {
     super.destroy();
     this.wheels.forEach((wh) => wh.img.destroy());
     this.wheels = [];
+    this.knives.destroy();
   }
 }
 
@@ -925,6 +1050,7 @@ class WhiskWhirl extends Weapon {
   private whirls: Whirl[] = [];
   private seq = 0;
   private mixers: Phaser.GameObjects.Image[] = [];
+  private splashT = 0.6;
   update(dt: number): void {
     const s = this.w.stats;
     const lv = this.level;
@@ -979,11 +1105,27 @@ class WhiskWhirl extends Weapon {
       this.whirls.forEach((wl) => wl.img.destroy());
       this.whirls = [];
     }
-    const n = 1 + s.proj;
-    while (this.mixers.length < n) this.mixers.push(this.style(this.w.img('whirl', p.x, p.y, 21)).setAlpha(0.9));
-    const r = 78 * s.area;
-    const dmg = 16 * s.damage;
+    const tw = this.combo;
+    const n = (tw ? TWIST.n : 1) + s.proj;
+    if (this.mixers.length > n || (tw && this.mixers.length && !this.mixers[0].getData('foam'))) {
+      this.mixers.forEach((m) => m.destroy());
+      this.mixers = [];
+    }
+    // Cappuccino Twister: coffee-brown foam instead of cream.
+    while (this.mixers.length < n) this.mixers.push((tw ? this.w.img('whirl', p.x, p.y, 21).setTint(0xd9a878).setData('foam', true) : this.style(this.w.img('whirl', p.x, p.y, 21))).setAlpha(0.9));
+    const r = (tw ? TWIST.r : 78) * s.area;
+    const dmg = (tw ? TWIST.dmg : 16) * s.damage;
+    const pull = tw ? TWIST.pull : 620;
     const now = this.w.now;
+    let splash = false;
+    if (tw) {
+      this.splashT -= dt;
+      if (this.splashT <= 0) {
+        this.splashT = TWIST.splashCd * s.cooldown;
+        splash = true;
+        this.w.playSfx('splash');
+      }
+    }
     this.w.playSfx('mixer'); // throttled to a low hum now and then
     for (let i = 0; i < n; i++) {
       const a = now * 0.85 * s.shot + (i / n) * Math.PI * 2;
@@ -998,11 +1140,28 @@ class WhiskWhirl extends Weapon {
         const ed = Math.hypot(dx, dy) || 1;
         // Pull toward the tornado: never bosses or heavy elites.
         if (!e.boss && !ENEMIES[e.kind].flat && e.mass < 5 && ed > 10) {
-          e.kx -= ((dx / ed) * 620 * dt) / e.mass;
-          e.ky -= ((dy / ed) * 620 * dt) / e.mass;
+          e.kx -= ((dx / ed) * pull * dt) / e.mass;
+          e.ky -= ((dy / ed) * pull * dt) / e.mass;
         }
         if (ed < r + e.radius) this.strike(e, dmg, 0, 0, `mix${i}`, 0.3);
       });
+      if (splash) this.splash(x, y);
+    }
+  }
+  /** Cappuccino Twister: scalding coffee thrown out all round a tornado. */
+  private splash(x: number, y: number): void {
+    const s = this.w.stats;
+    const r = TWIST.splashR * s.area;
+    this.w.query(x, y, r, (e) => {
+      const a = Math.atan2(e.y - y, e.x - x);
+      this.strike(e, TWIST.splash * s.damage, Math.cos(a) * 160, Math.sin(a) * 160, '', 0);
+    });
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * Math.PI * 2 + Math.random() * 0.4;
+      const dist = r * (0.6 + Math.random() * 0.4);
+      const img = this.w.img('splash', x, y, 22).setTint(0xff9a4a);
+      img.setScale(img.scaleX * (0.8 + Math.random() * 1.2));
+      this.w.tweens.add({ targets: img, x: x + Math.cos(a) * dist, y: y + Math.sin(a) * dist, alpha: 0, duration: 260 + Math.random() * 120, ease: 'Cubic.Out', onComplete: () => img.destroy() });
     }
   }
   destroy(): void {
@@ -1023,11 +1182,34 @@ interface Shock {
 
 class WaffleStomp extends Weapon {
   private shocks: Shock[] = [];
+  /** Seeded Waffle: the seed stream and the rings of seeds off each stamp. */
+  private seeds = new Volley(this.w, 140);
+  private seedT = 0.2;
+  /** The enemy the seed stream last hit, and until when the mark holds. */
+  private mark: Enemy | null = null;
+  private markUntil = 0;
   update(dt: number): void {
     const s = this.w.stats;
     const lv = this.level;
     const ev = this.evolved;
     const p = this.w.player;
+    if (this.combo) {
+      this.seedT -= dt;
+      if (this.seedT <= 0) {
+        this.seedT = Math.max(0.05, SEEDW.seedCd * s.cooldown);
+        const dir = this.aim(440);
+        const a = Math.atan2(dir.y, dir.x) + (Math.random() - 0.5) * 0.14;
+        this.seeds.fire('seed_fire', p.x, p.y, a, 480 * s.shot, SEEDW.seed, 3, 1.3, s.area);
+        this.w.playSfx('shoot');
+      }
+      this.seeds.update(dt, 6 * s.area, (e, d, kx, ky) => {
+        if (d === SEEDW.seed && e.hp > 0) {
+          this.mark = e;
+          this.markUntil = this.w.now + SEEDW.markFor;
+        }
+        this.strike(e, d * s.damage, kx, ky);
+      });
+    }
     if (this.tick(dt, (ev ? 3.2 : lv >= 5 ? 1.9 : 2.3) * s.cooldown)) {
       const r = (ev ? 140 : 70 * (lv >= 3 ? 1.25 : 1)) * s.area;
       const dmg = (ev ? 110 : 48 * (lv >= 2 ? 1.4 : 1)) * s.damage;
@@ -1039,6 +1221,16 @@ class WaffleStomp extends Weapon {
       if (ev) {
         const img = this.w.img('shock', p.x, p.y, 3);
         this.shocks.push({ img, x: p.x, y: p.y, t: 0, hit: new Set() });
+      }
+      if (this.combo) {
+        this.ring(p.x, p.y);
+        // The second stamp lands on whatever the seeds marked (it has to be alive, in reach and clear of the first).
+        const m = this.mark;
+        if (m && m.hp > 0 && this.w.now < this.markUntil && Math.hypot(m.x - p.x, m.y - p.y) < 480) {
+          this.stamp(m.x, m.y, r * SEEDW.second, dmg * SEEDW.second);
+          this.ring(m.x, m.y);
+        }
+        this.mark = null;
       }
       this.w.playSfx('stamp');
       this.w.shake(ev ? 140 : 70, ev ? 0.004 : 0.002);
@@ -1081,9 +1273,17 @@ class WaffleStomp extends Weapon {
     this.w.tweens.add({ targets: img, scale: sc, duration: 90, ease: 'Quad.In' });
     this.w.tweens.add({ targets: img, alpha: 0, delay: 200, duration: 260, onComplete: () => img.destroy() });
   }
+  /** Seeded Waffle: a ring of piercing seeds out of a stamp. */
+  private ring(x: number, y: number): void {
+    const s = this.w.stats;
+    const off = Math.random() * Math.PI * 2;
+    for (let i = 0; i < SEEDW.ring; i++) this.seeds.fire('seed_fire', x, y, off + (i / SEEDW.ring) * Math.PI * 2, 420 * s.shot, SEEDW.ringDmg, 4, 0.8, 1.2 * s.area);
+  }
   destroy(): void {
     this.shocks.forEach((s) => s.img.destroy());
     this.shocks = [];
+    this.seeds.destroy();
+    this.mark = null;
   }
 }
 

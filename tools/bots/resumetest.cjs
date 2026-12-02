@@ -17,6 +17,7 @@ for (const stage of ['stage1', 'stage2', 'stage3', 'stage4', 'stage5']) {
   cases.push({ name: `${stage} endless after boss`, stage, t: 266, data: { endless: true }, boss: true, killBoss: true });
   cases.push({ name: `${stage} level-up open`, stage, t: 60, data: {}, levelup: true });
 }
+cases.push({ name: 'from scratch mid-run', stage: 'stage3', t: 95, data: { scratch: true } });
 cases.push({ name: 'practice mid-run', stage: 'stage2', t: 0, data: { practice: true } });
 cases.push({ name: 'daily mid-run', t: 95, data: { daily: true }, day: '2027-01-05' });
 cases.push({ name: 'daily boss', t: 266, data: { daily: true }, day: '2027-01-06', boss: true });
@@ -24,7 +25,7 @@ cases.push({ name: 'daily boss', t: 266, data: { daily: true }, day: '2027-01-06
 const read = () => {
   const g = window.__game.scene.getScene('game');
   return {
-    stage: g.stage.id, bagel: g.bagel.id, quick: g.quick, endless: g.endless, crispy: g.crispy, practice: g.practice, daily: g.daily ? g.daily.date : '', twist: g.twist,
+    stage: g.stage.id, bagel: g.bagel.id, quick: g.quick, endless: g.endless, crispy: g.crispy, scratch: g.scratch, kit: Object.keys(g.kit).length, practice: g.practice, daily: g.daily ? g.daily.date : '', twist: g.twist,
     t: g.stageT, level: g.run.level, pending: g.run.pendingLevels, kills: g.run.kills, coins: g.run.coins,
     weapons: g.weapons.map((w) => `${w.def.id}${w.evolved ? '*' : w.level}`).join(' '), toppings: [...g.toppings].map(([k, v]) => k + v).join(' '),
     boss: g.foes.boss && g.foes.boss.alive ? Math.round(g.foes.boss.hp) : 0, bossKind: g.foes.boss && g.foes.boss.alive ? g.foes.boss.kind : '',
@@ -77,7 +78,7 @@ const read = () => {
     await p.waitForTimeout(900);
     const after = await p.evaluate(read);
     const fails = [];
-    for (const k of ['stage', 'bagel', 'quick', 'endless', 'crispy', 'practice', 'daily', 'twist', 'round', 'cleared']) if (before[k] !== after[k]) fails.push(`${k}: ${before[k]} became ${after[k]}`);
+    for (const k of ['stage', 'bagel', 'quick', 'endless', 'crispy', 'scratch', 'kit', 'practice', 'daily', 'twist', 'round', 'cleared']) if (before[k] !== after[k]) fails.push(`${k}: ${before[k]} became ${after[k]}`);
     // The snapshot can be a few seconds old: the clock and counts may be a little behind, never ahead, never far.
     if (after.t > before.t + 6 || after.t < before.t - 9 * (cs.data.quick ? 5 / 3 : 1)) fails.push(`clock: ${before.t.toFixed(1)} became ${after.t.toFixed(1)}`);
     if (after.level > before.level + 1 || after.level < before.level - 2) fails.push(`level: ${before.level} became ${after.level}`);

@@ -23,7 +23,7 @@ It then opens full screen and works with no connection. Do this before you play 
 - A level 5 weapon and its matching topping **evolve** when you open a chest. Elites drop chests.
 - Beat the boss at 4:30 to clear the stage and open the next one. There are five stages, from the Bakery counter to the Bread Bin, and an ending.
 - Every run pays Dough. Spend it in the Bakery on upgrades that last, and on hats.
-- Twelve bagels, each with its own quirk. Twelve weapons, twelve evolutions and two secret recipes.
+- Twelve bagels, each with its own quirk. Twelve weapons, twelve evolutions and six secret recipes.
 - A Daily Run with a twist, the same for everyone, with a streak and a score card to share.
 - Quick Runs, Endless and Extra Crispy for when the stages are too easy.
 

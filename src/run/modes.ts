@@ -55,6 +55,10 @@ export const WAVE_GAP = 1.9;
 /** How long a charger's dash lasts, in seconds (its lane is drawn this long). */
 export const CHARGE_TIME = 0.5;
 
+/** Dough for beating the stage's boss, before the stage's multiplier (1.0: it was 40; the owner found losing paid almost as
+ * much as winning, and Dough came too fast, so stage multipliers dropped and this rose). */
+export const CLEAR_DOUGH = 80;
+
 /** Max health gained for every level reached in a run (the owner's ask after M17: surviving shouldn't hang on Fresh Dough). The gain heals too. */
 export const LEVEL_HP = 2;
 

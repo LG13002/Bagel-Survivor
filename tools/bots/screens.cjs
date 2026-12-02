@@ -15,7 +15,7 @@ const ONLY = process.env.ONLY || '';
 const CVD = { protan: '0.567 0.433 0 0 0  0.558 0.442 0 0 0  0 0.242 0.758 0 0  0 0 0 1 0', deutan: '0.625 0.375 0 0 0  0.7 0.3 0 0 0  0 0.3 0.7 0 0  0 0 0 1 0', tritan: '0.95 0.05 0 0 0  0 0.433 0.567 0 0  0 0.475 0.525 0 0  0 0 0 1 0' }[process.env.CVD || ''];
 const BAGELS = ['plain', 'everything', 'poppy', 'cinnamon', 'pumpernickel', 'onion', 'blueberry', 'asiago', 'jalapeno', 'rainbow', 'garlic', 'pretzel'];
 const SAVE = {
-  v: 5, dough: 1900, upgrades: { hp: 3, dmg: 2, reroll: 3, bin: 3, revive: 1, luck: 2, proof: 1 }, unlocked: BAGELS, selected: 'everything', cookbook: ['gatling', 'inferno'], secrets: ['toastjam'],
+  v: 5, dough: 1900, upgrades: { hp: 3, dmg: 2, reroll: 3, bin: 3, revive: 1, luck: 2, proof: 1 }, unlocked: BAGELS, selected: 'everything', cookbook: ['sesame', 'storm', 'whisk', 'toastpop', 'jar'], secrets: ['toastjam'], scratchClears: { stage1: 1 },
   weapons: ['knife', 'jar', 'toastpop', 'iron', 'cutter', 'whisk'], coinsTotal: 640, bestTime: 300, totalKills: 9123, clears: 9, intro: true, ending: true, stage: 'stage4',
   best: { 'stage1:plain': { time: 300, kills: 900, cleared: true }, 'stage1e:plain': { time: 432, kills: 900, cleared: true } },
   stageClears: { stage1: 3, stage2: 2, stage3: 2, stage4: 1, stage5: 1 }, crispyClears: { stage1: 1 }, beaten: ['king', 'mdough', 'tyrant'], open: ['bakery', 'goals', 'cookbook'], tips: ['daily', 'cards', 'banish'],
@@ -102,6 +102,12 @@ const audit = () => {
   await shot(p, 'daily');
   for (const t of [0, 1, 2]) { await menu(p, `(s) => s.openBakery(${t}, 0, '')`); await shot(p, `bakery${t}`); }
   for (const t of [0, 1, 2, 3]) { await menu(p, `(s) => s.openGoals(${t}, 0)`); await shot(p, `goals${t}`); }
+  await menu(p, (s) => s.openGoals(2, 1));
+  await shot(p, 'goals2b');
+  await menu(p, (s) => s.openGoals(1, 6));
+  await shot(p, 'goals1g');
+  await menu(p, (s) => s.openCookbook(0, 3));
+  await shot(p, 'cookbook0d');
   for (const t of [0, 1]) { await menu(p, `(s) => s.openCookbook(${t}, 0)`); await shot(p, `cookbook${t}`); }
   await menu(p, (s) => s.openEnemies(3, 0));
   await shot(p, 'enemies');

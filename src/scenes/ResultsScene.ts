@@ -11,7 +11,7 @@ import { shake } from '../settings';
 import { bigBagel } from '../textures';
 import type { RunResult } from './GameScene';
 import { BAGELS, WEAPONS, stageById } from '../data';
-import { nearestGoals, weaponGoalStatus, weaponOpen } from '../progress';
+import { nearestGoals, underBaked, weaponGoalStatus, weaponOpen } from '../progress';
 import { wipeOpen, wipeTo } from '../wipe';
 import { TIPS, markTip, menuOpen, nextHint, tipDue } from '../tips';
 
@@ -20,6 +20,8 @@ export class ResultsScene extends Phaser.Scene {
   /** This is the screen that points a new player at the Bakery (decided once, so a resize keeps it). */
   private toBakery = false;
   private hint = '';
+  /** Lost on a stage that is tuned around more Bakery than the save has. */
+  private underBaked = false;
   /** The count-up has been shown (a resize redraws the finished screen), and whether it is running now. */
   private played = false;
   private playing = false;
@@ -37,6 +39,9 @@ export class ResultsScene extends Phaser.Scene {
     this.toBakery = !this.result.practice && tipDue('bakery') && menuOpen(save, 'bakery') && save.dough >= 20;
     if (this.toBakery) markTip('bakery');
     this.hint = nextHint();
+    const res = this.result;
+    this.underBaked = !res.victory && !res.cleared && !res.practice && !res.daily && !res.scratch && underBaked(save, stageById(res.stage));
+    if (this.underBaked) this.hint = 'Bakery upgrades last forever. The later stages are built around them.';
     this.played = false;
     this.playing = false;
     this.build();
@@ -75,7 +80,7 @@ export class ResultsScene extends Phaser.Scene {
     const title = dy ? (r.victory ? 'DAILY CLEARED!' : 'DAILY RUN OVER') : r.endless ? `SURVIVED ${fmtTime(r.time)}` : r.practice ? (r.victory ? 'PRACTICE CLEARED!' : 'PRACTICE OVER') : r.victory ? 'STAGE CLEARED!' : 'YOU WENT STALE';
     txt(this, W / 2, top + (44 - 5 * hat) * S, title, r.practice || dy ? 26 : 30, r.victory || r.endless ? CSS.gold : CSS.red);
     const st = stageById(r.stage);
-    const tags = [r.quick ? 'Quick' : '', r.endless ? 'Endless' : '', r.crispy ? 'Extra Crispy' : ''].filter(Boolean).join(', ');
+    const tags = [r.quick ? 'Quick' : '', r.endless ? 'Endless' : '', r.crispy ? 'Extra Crispy' : '', r.scratch ? 'From Scratch' : ''].filter(Boolean).join(', ');
     fit(txt(this, W / 2, top + (72 - 8 * hat) * S, dy ? `${niceDate(dy.date)}: ${st.name}, ${dy.twist}` : `Stage ${st.num}: ${st.name}${tags ? ` (${tags})` : ''}`, 13, r.crispy ? '#ff9a5c' : CSS.muted, { stroke: false }), pw - 30 * S);
     // The bagel: pleased with itself after a win, flat and glum after going stale.
     const bagelDef = BAGELS.find((b) => b.id === r.bagel);
@@ -140,6 +145,8 @@ export class ResultsScene extends Phaser.Scene {
     if (r.endless && r.cleared) notes.push('The boss fell, so this run counts as a stage clear.');
     if (dy?.scored) notes.unshift(`Day ${dy.streak} of your Daily streak: +${dy.bonus} bonus Dough. Come back tomorrow!`);
     else if (dy) notes.unshift("Today's score is already in, so this one was just for fun.");
+    // A loss on a stage built around more Bakery than the save has: point to the Bakery (1.0).
+    if (this.underBaked) notes.unshift(`Foes in the ${st.name} are strong. Upgrade your Bakery!`);
     if (r.practice && !dy) notes.push('Practice runs start at 2:30 with 12 level-ups and pay no Dough.');
     if (r.newStage) notes.push(`NEW STAGE: ${r.newStage}!`);
     for (const name of r.combos ?? []) notes.push(`SECRET RECIPE FOUND: ${name}!`);
@@ -149,7 +156,7 @@ export class ResultsScene extends Phaser.Scene {
     if (save.cookbook.length < 6) notes.push(`Cookbook ${save.cookbook.length}/${Object.keys(WEAPONS).length}: max a weapon, own its topping, open a chest`);
     const by = Math.min(H - ins.bottom * S - 110 * S, cy + ph / 2 + 60 * S);
     const bw = Math.min(W - 60 * S, 260 * S);
-    const again = () => this.go('game', dy ? { daily: true } : { bagel: r.bagel, stage: r.stage, practice: r.practice, quick: r.quick, endless: r.endless, crispy: r.crispy });
+    const again = () => this.go('game', dy ? { daily: true } : { bagel: r.bagel, stage: r.stage, practice: r.practice, quick: r.quick, endless: r.endless, crispy: r.crispy, scratch: r.scratch });
     // A Daily Run's score card can be shared from here (and from the Daily card on the menu).
     const share = () => {
       const res = dy && dailyResult(save, dy.date);

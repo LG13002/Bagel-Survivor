@@ -25,7 +25,7 @@ import { hitSfx, muffleMusic, sfx, unlockAudio, type Sfx } from '../sfx';
 import { playJingle, playMusic, setRunIntensity, stopMusic } from '../music';
 import { checkUnlocks, checkWeaponUnlocks, playableStages, weaponOpen } from '../progress';
 import { claimGoals } from '../goals';
-import { BARGAIN, DAILY_KIT, RUSH, TWISTS, dailyFor, dailyResult, dailyStreak, recordDaily, today, type Daily, type TwistId } from '../daily';
+import { BARGAIN, RUSH, dailyKit, TWISTS, dailyFor, dailyResult, dailyStreak, recordDaily, today, type Daily, type TwistId } from '../daily';
 import { clearRun, loadRun, type RunSnapshot } from '../runsave';
 import { Ambient } from '../run/ambient';
 import { Director } from '../run/director';
@@ -35,7 +35,7 @@ import { Floor, POST_R } from '../run/floor';
 import { Hazards } from '../run/hazards';
 import { CREEP_SLOW } from '../run/bin';
 import { Hud } from '../run/hud';
-import { CROWD_XP, HIT_GRACE, LEVEL_HP, CRISPY_DMG, CRISPY_DOUGH, ENDLESS_DOUGH_MIN, ENDLESS_PAY_BASE, ENDLESS_PAY_MIN, PRACTICE_LEVELS, PRACTICE_START, QUICK_DOUGH, QUICK_PACE, QUICK_XP, SLOWMO } from '../run/modes';
+import { CLEAR_DOUGH, CROWD_XP, HIT_GRACE, LEVEL_HP, CRISPY_DMG, CRISPY_DOUGH, ENDLESS_DOUGH_MIN, ENDLESS_PAY_BASE, ENDLESS_PAY_MIN, PRACTICE_LEVELS, PRACTICE_START, QUICK_DOUGH, QUICK_PACE, QUICK_XP, SLOWMO } from '../run/modes';
 import { Panels } from '../run/panels';
 import { Pickups } from '../run/pickups';
 import { Tutor } from '../run/tutor';
@@ -60,11 +60,15 @@ const MELT_SLOW = 0.6;
 const DASH_TIME = 0.18;
 const DASH_DIST = 95;
 const DASH_CD = 5;
-/** Asiago ages: +1% damage every AGE_STEP seconds of the stage clock, up to AGE_MAX%. */
-const AGE_STEP = 10;
-const AGE_MAX = 30;
+/** Asiago ages: it starts at AGE_MIN% damage and gains 1% every AGE_STEP seconds of the stage clock, up to AGE_MAX%
+ * (1.0: it was 0 to +30 at 10s a step; weak early and the strongest finisher reads as a quirk you can feel). */
+const AGE_STEP = 5;
+const AGE_MIN = -10;
+const AGE_MAX = 45;
 /** Garlic's Warding: damage multiplier against elites, mini-bosses and bosses. */
-const WARD = 1.25;
+const WARD = 1.35;
+/** From Scratch: no Bakery upgrade at all. */
+const NO_KIT: Record<string, number> = {};
 
 /**
  * A run. This file holds the core: starting and ending a run, the main loop, the player (movement, frost, quirks,
@@ -87,6 +91,8 @@ export class GameScene extends Phaser.Scene implements World {
   quick = false;
   endless = false;
   crispy = false;
+  /** From Scratch: this run plays with an empty Bakery (never a Daily or a practice run). */
+  scratch = false;
   /** The Daily Run being played, if this is one. Only the day's first run is scored; later ones are replays for fun. */
   daily: Daily | null = null;
   dailyScored = false;
@@ -150,9 +156,9 @@ export class GameScene extends Phaser.Scene implements World {
     return this.daily?.twist ?? '';
   }
 
-  /** The Bakery ranks this run plays with: your own, or the Daily's set kit. */
+  /** The Bakery ranks this run plays with: your own, the Daily's set kit, or none at all (From Scratch). */
   get kit(): Record<string, number> {
-    return this.daily ? DAILY_KIT : load().upgrades;
+    return this.daily ? dailyKit(this.stage) : this.scratch ? NO_KIT : load().upgrades;
   }
 
   /** Nothing from this run is kept: a practice run, or a replay of a Daily already scored. */
@@ -160,12 +166,12 @@ export class GameScene extends Phaser.Scene implements World {
     return this.practice || (!!this.daily && !this.dailyScored);
   }
 
-  init(data: { bagel?: string; stage?: string; practice?: boolean; quick?: boolean; endless?: boolean; crispy?: boolean; resume?: boolean; daily?: boolean }): void {
+  init(data: { bagel?: string; stage?: string; practice?: boolean; quick?: boolean; endless?: boolean; crispy?: boolean; scratch?: boolean; resume?: boolean; daily?: boolean }): void {
     this.resume = data.resume ? loadRun() : null;
     this.daily = null;
     if (this.resume) {
       const r = this.resume;
-      data = { bagel: r.bagel, stage: r.stage, practice: r.practice, quick: !!r.quick, endless: !!r.endless, crispy: !!r.crispy };
+      data = { bagel: r.bagel, stage: r.stage, practice: r.practice, quick: !!r.quick, endless: !!r.endless, crispy: !!r.crispy, scratch: !!r.scratch };
       if (r.daily) {
         this.daily = dailyFor(r.daily);
         this.dailyScored = !!r.dailyScored;
@@ -184,6 +190,7 @@ export class GameScene extends Phaser.Scene implements World {
     this.practice = !!data.practice && !this.endless;
     this.quick = !!data.quick && !this.endless;
     this.crispy = !!data.crispy;
+    this.scratch = !!data.scratch && !this.practice && !this.daily;
     this.pace = this.quick ? QUICK_PACE : 1;
     this.player = new Player();
     this.stats = defaultStats();
@@ -658,7 +665,7 @@ export class GameScene extends Phaser.Scene implements World {
     const r = this.run;
     const q = this.bagel.quirkId;
     if (q === 'aged') {
-      const pct = Math.min(AGE_MAX, Math.floor(this.stageT / AGE_STEP));
+      const pct = Math.min(AGE_MAX, AGE_MIN + Math.floor(this.stageT / AGE_STEP));
       if (pct !== r.agedPct) {
         r.agedPct = pct;
         this.recomputeStats();
@@ -805,11 +812,16 @@ export class GameScene extends Phaser.Scene implements World {
     }
   }
 
+  /** How much harder everything hits on this stage and mode (the stage's `hurt` dial and Extra Crispy). Bots read it too. */
+  hurtMult(): number {
+    return (DEBUG.hurt || (this.stage.hurt ?? 1)) * (this.crispy ? CRISPY_DMG : 1);
+  }
+
   damagePlayer(d: number): void {
     const p = this.player;
     const r = this.run;
     if (DEBUG.god || this.paused || r.pendingWin || this.now < p.invulnUntil) return;
-    if (this.crispy) d *= CRISPY_DMG;
+    d *= this.hurtMult();
     // Hard Crust blocks 1 per rank, but a hit always does at least half.
     const armor = r.armor + (this.toppings.get('frosting') ?? 0);
     if (armor) d = Math.max(d * 0.5, d - armor);
@@ -1106,7 +1118,7 @@ export class GameScene extends Phaser.Scene implements World {
     // Quick Runs count time on the full-run schedule, then pay about 75% of a full run.
     let dough = (this.stageT / 60) * 10 + r.kills / 60 + r.coins;
     if (r.miniKilled) dough += 10;
-    if (victory || cleared) dough += 40;
+    if (victory || cleared) dough += CLEAR_DOUGH;
     // Endless: a bonus for every full minute after 5:00.
     if (this.endless && this.stageT > 300) {
       dough += Math.floor((this.stageT - 300) / 60) * ENDLESS_DOUGH_MIN;
@@ -1147,6 +1159,7 @@ export class GameScene extends Phaser.Scene implements World {
       save.clears++;
       save.stageClears = { ...(save.stageClears ?? {}), [this.stage.id]: (save.stageClears?.[this.stage.id] ?? 0) + 1 };
       if (this.crispy) save.crispyClears = { ...(save.crispyClears ?? {}), [this.stage.id]: (save.crispyClears?.[this.stage.id] ?? 0) + 1 };
+      if (this.scratch) save.scratchClears = { ...(save.scratchClears ?? {}), [this.stage.id]: (save.scratchClears?.[this.stage.id] ?? 0) + 1 };
       if (r.healsTaken === 0) save.noHealClear = true;
     }
     if (!practice) {
@@ -1217,6 +1230,7 @@ export class GameScene extends Phaser.Scene implements World {
       endless: this.endless,
       cleared,
       crispy: this.crispy,
+      scratch: this.scratch,
       time: this.now,
       level: r.level,
       kills: r.kills,

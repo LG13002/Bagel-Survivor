@@ -3,7 +3,7 @@
 import Phaser from 'phaser';
 import { COLORS, CSS, S, fmtTime } from './config';
 import { BAGELS, STAGES, WEAPONS, stageById, type WeaponId } from './data';
-import { TWISTS, dailyBonus, dailyFor, dailyResult, dailyStreak, daysBefore, today, weekday } from './daily';
+import { TWISTS, kitRank, dailyBonus, dailyFor, dailyResult, dailyStreak, daysBefore, today, weekday } from './daily';
 import { Face } from './face';
 import { LOOKS, LOOK_SLOTS, Wear, lookTex, ownsLook, toggleLook, trailBit, TRAIL_EVERY, worn, type LookDef, type LookSlot } from './looks';
 import { persist, type SaveData } from './save';
@@ -70,7 +70,7 @@ export function fillDaily(scene: Phaser.Scene, c: Box, top: number, pw: number, 
   c.add(strip);
   c.add(txt(scene, W / 2, sy + 18 * S, `TWIST: ${tw.name}`, 16, CSS.gold));
   c.add(fit(txt(scene, W / 2, sy + 38 * S, tw.blurb, 12, CSS.cream, { bold: false, stroke: false }), iw - 20 * S));
-  c.add(fit(txt(scene, W / 2, sy + sh + 14 * S, 'Same kit for all: Bakery upgrades at rank 2.', 11, CSS.muted, { bold: false, stroke: false }), iw));
+  c.add(fit(txt(scene, W / 2, sy + sh + 14 * S, `Same kit for all: Bakery upgrades at rank ${kitRank(stage)}.`, 11, CSS.muted, { bold: false, stroke: false }), iw));
 
   // Today's result and the streak.
   const ry = sy + sh + 42 * S;

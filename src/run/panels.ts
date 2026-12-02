@@ -2,15 +2,15 @@ import Phaser from 'phaser';
 import { COLORS, CSS, S, fmtTime, safeInsets } from '../config';
 import { MAX_LEVEL, MAX_SLOTS, TOPPINGS, WEAPONS, type ToppingId, type WeaponId } from '../data';
 import { load, persist } from '../save';
-import { weaponOpen } from '../progress';
+import { comboKnown, weaponOpen } from '../progress';
 import { sfx } from '../sfx';
 import { buildSettings } from '../settingsPanel';
 import { button, drawPips, panel, pill, txt } from '../ui';
-import { COMBOS } from '../weapons';
+import { COMBOS, comboOf } from '../weapons';
 import type { GameScene } from '../scenes/GameScene';
 import type { Choice } from './state';
 import { SKIP_HEAL } from './modes';
-import { TIPS, markTip, nextHint, openMenu, tipDue } from '../tips';
+import { PAIR_HINT, TIPS, markTip, nextHint, openMenu, tipDue, tipsOn } from '../tips';
 import { tipBox, tipIn } from './tutor';
 
 /**
@@ -99,6 +99,19 @@ export class Panels {
     return null;
   }
 
+  /**
+   * The partner's icon for a weapon card's PAIRS WITH ribbon: you carry the partner, the two haven't merged, and the
+   * save knows at least half of the recipe (so the ribbon never gives away a secret nobody has started on).
+   */
+  private pairsWith(c: Choice): string | null {
+    const g = this.g;
+    if (c.kind !== 'wnew' && c.kind !== 'wup') return null;
+    const pair = comboOf(c.id as WeaponId);
+    const other = pair && g.weaponOf(pair.partner);
+    if (!pair || !other || other.combo || !comboKnown(load(), pair.def).any) return null;
+    return other.icon;
+  }
+
   /** Is this card still worth offering after another one was taken (Pretzel's second pick)? */
   private stillGood(c: Choice): boolean {
     const g = this.g;
@@ -138,9 +151,9 @@ export class Panels {
     const canBin = (o: Choice) => o.kind !== 'heal' && o.kind !== 'coin';
     const binning = run.banishes > 0 && choices.filter(canBin).length > 0 && choices.length > 1;
     const commit = () => marked.forEach((o) => g.banish(o));
-    // Pretzel: every 5th level reached lets you take two cards from the hand.
+    // Pretzel: every 4th level reached lets you take two cards from the hand (1.0: it was every 5th).
     const reached = run.level - run.pendingLevels + 1;
-    const twist = !second && g.bagel.quirkId === 'twist' && reached % 5 === 0 && choices.length > 1;
+    const twist = !second && g.bagel.quirkId === 'twist' && reached % 4 === 0 && choices.length > 1;
     const cw = Math.min(W - 28 * S, 400 * S);
     const ch = 84 * S;
     const gap = 12 * S;
@@ -209,6 +222,18 @@ export class Panels {
         const pi = g.add.image(cw / 2 - 20 * S, 29 * S, partner.icon).setScale(0.6).setAlpha(partner.owned ? 1 : 0.8);
         const pl = txt(g, pi.x - 14 * S, 30 * S, kind === 'wnew' || kind === 'wup' ? 'EVOLVES WITH' : 'EVOLVES', 11, partner.owned ? CSS.gold : CSS.muted, { stroke: false }).setOrigin(1, 0.5);
         card.add([pl, pi]);
+      }
+      // A secret combo you know something of: the card of a weapon whose partner you carry says so, top left.
+      const pairs = this.pairsWith(choice);
+      if (pairs) {
+        const pt = txt(g, 0, 0, 'PAIRS WITH', 11, CSS.dark, { stroke: false });
+        const pw = pt.width + 34 * S;
+        const px = -cw / 2 + 10 * S;
+        const pr = g.add.graphics();
+        pr.fillStyle(COLORS.gold, 1).fillRoundedRect(px, -ch / 2 - 9 * S, pw, 20 * S, 10 * S);
+        pr.lineStyle(2 * S, 0x24160d, 1).strokeRoundedRect(px, -ch / 2 - 9 * S, pw, 20 * S, 10 * S);
+        pt.setPosition(px + 8 * S + pt.width / 2, -ch / 2 + 1 * S);
+        card.add([pr, pt, g.add.image(px + pw - 13 * S, -ch / 2 + 1 * S, pairs).setScale(0.5)]);
       }
       // The note sits between the name and the level pips (or the card's bottom edge when there are none),
       // centred in that gap. A note too tall for it, such as two lines above the pips, shrinks to fit.
@@ -317,7 +342,7 @@ export class Panels {
     };
     let binLeft: Phaser.GameObjects.Text | null = null;
     if (binning) {
-      const both = run.rerolls > 0 && !second;
+      const both = run.rerolls > 0;
       binLeft = txt(g, both ? W / 2 + 96 * S : W / 2, bottom + 40 * S, binText(), 14, CSS.muted).setOrigin(both ? 0 : 0.5, 0.5);
       c.add([g.add.image(binLeft.x - (both ? 16 * S : binLeft.width / 2 + 16 * S), bottom + 39 * S, 'ic_bin').setScale(0.5), binLeft]);
       // The first time a bin is on offer, say what it does.
@@ -327,7 +352,7 @@ export class Panels {
       }
     }
 
-    if (run.rerolls > 0 && !second) {
+    if (run.rerolls > 0) {
       const rb = button(
         g,
         binning ? W / 2 - 22 * S : W / 2,
@@ -340,7 +365,8 @@ export class Panels {
           commit();
           run.rerolls--;
           this.close();
-          this.openLevelUp();
+          // A rerolled second pick (Pretzel) stays a second pick: a fresh hand, one card.
+          this.openLevelUp(second ? g.choices() : undefined);
         },
         { color: COLORS.panelLight, textColor: CSS.cream, size: 17 },
       );
@@ -407,14 +433,13 @@ export class Panels {
     const run = g.run;
     g.setPaused('chest');
     run.chestsOpened++;
-    // A secret recipe: the first gold toaster after both weapons of a combo are evolved merges them. It goes ahead
+    // A secret recipe: the first chest of either kind after both weapons of a combo are evolved merges them (1.0: it
+    // took a gold toaster, which was too rare late in a run; the owner's own try never merged). It goes ahead
     // of any normal evolution that's waiting (that one comes from the next chest). With two combos ready, the pair
     // that was finished first merges first.
-    const ready = !gold
-      ? []
-      : COMBOS.map((def) => ({ def, keep: g.weaponOf(def.keep), drop: g.weaponOf(def.drop) }))
-          .filter((m) => !!m.keep?.evolved && !!m.drop?.evolved && !m.keep.combo)
-          .sort((a, b) => Math.max(a.keep!.evolvedAt, a.drop!.evolvedAt) - Math.max(b.keep!.evolvedAt, b.drop!.evolvedAt));
+    const ready = COMBOS.map((def) => ({ def, keep: g.weaponOf(def.keep), drop: g.weaponOf(def.drop) }))
+      .filter((m) => !!m.keep?.evolved && !!m.drop?.evolved && !m.keep.combo)
+      .sort((a, b) => Math.max(a.keep!.evolvedAt, a.drop!.evolvedAt) - Math.max(b.keep!.evolvedAt, b.drop!.evolvedAt));
     const merge = ready[0];
     const evo = merge ? undefined : g.weapons.find((w) => w.level >= MAX_LEVEL && !w.evolved && g.toppings.has(w.def.evolveWith));
     sfx(evo || merge ? 'evolve' : gold ? 'gold' : 'basket');
@@ -447,6 +472,13 @@ export class Panels {
       if (!save.cookbook.includes(evo.def.id)) save.cookbook.push(evo.def.id);
       // The first evolution opens the Cookbook on the menu.
       if (!g.practice) openMenu(save, 'cookbook');
+      // A one-time nudge toward the secret combos, once per pair: nobody found them without one.
+      const pair = comboOf(evo.def.id);
+      const tip = pair && `pair:${pair.def.id}`;
+      if (tip && !g.practice && tipsOn() && !(save.secrets ?? []).includes(pair.def.id) && !(save.tips ?? []).includes(tip)) {
+        save.tips = [...(save.tips ?? []), tip];
+        lines.push(PAIR_HINT);
+      }
       persist();
     } else {
       title = gold ? 'GOLDEN TOASTER!' : 'BREAD BASKET';
@@ -544,7 +576,7 @@ export class Panels {
     };
     if (evo || merge) {
       // Old and new side by side: the two halves of the recipe slide together and become the new weapon.
-      const parts = merge ? [WEAPONS.lox.icon, WEAPONS.puddle.icon] : [evo!.def.icon, TOPPINGS[evo!.def.evolveWith].icon];
+      const parts = merge ? [WEAPONS[merge.def.keep].icon, WEAPONS[merge.def.drop].icon] : [evo!.def.icon, TOPPINGS[evo!.def.evolveWith].icon];
       im.setScale(0).setAlpha(0);
       const halves = parts.map((ic, i) => g.add.image(W / 2 + (i ? 52 : -52) * S, cy, ic).setScale(1.5));
       const plus = txt(g, W / 2, cy, '+', 26, CSS.cream);
@@ -629,7 +661,7 @@ export class Panels {
       pill(g, 0, top + 74 * S, 'coin', `+${g.practice ? 0 : g.runDough(false)}`, { size: 14, h: 28, color: CSS.gold }),
     ];
     // Rerolls and bins left, for anyone who has bought them.
-    const ranks = load().upgrades;
+    const ranks = g.kit;
     if (ranks.reroll || ranks.bin) stats.push(pill(g, 0, top + 74 * S, 'ic_bk_reroll', `${run.rerolls}`, { size: 14, h: 28 }));
     if (ranks.bin) stats.push(pill(g, 0, top + 74 * S, 'ic_bin', `${run.banishes}`, { size: 14, h: 28 }));
     const gap = (stats.length > 3 ? 5 : 8) * S;
@@ -646,7 +678,7 @@ export class Panels {
     // Your build: weapons on top, toppings below, each with level pips.
     const cell = Math.min(70 * S, (pw - 30 * S) / MAX_SLOTS);
     const gx = W / 2 - (cell * MAX_SLOTS) / 2;
-    const row = (y: number, label: string, items: { icon: string; lv: number; evolved: boolean; needs?: string; has?: boolean }[], col: number) => {
+    const row = (y: number, label: string, items: { icon: string; lv: number; evolved: boolean; needs?: string; has?: boolean; link?: string; linked?: boolean }[], col: number) => {
       c.add(txt(g, gx + 4 * S, y - 12 * S, label, 12, CSS.muted, { bold: true, stroke: false }).setOrigin(0, 0.5));
       for (let i = 0; i < MAX_SLOTS; i++) {
         const it = items[i];
@@ -675,9 +707,24 @@ export class Panels {
           c.add(bg);
           c.add(g.add.image(bx, by, it.needs).setScale(0.42).setAlpha(it.has ? 1 : 0.8));
         }
+        if (it.link) {
+          // A secret combo in the making: the partner weapon on the bottom corner, gold once both are evolved
+          // (the next chest merges them).
+          const bx = cx + t / 2 - 3 * S;
+          const by = y + t - 3 * S;
+          const bg = g.add.graphics();
+          bg.fillStyle(0x24160d, 1).fillCircle(bx, by, 11 * S);
+          bg.fillStyle(it.linked ? COLORS.gold : 0x6a5220, 1).fillCircle(bx, by, 9 * S);
+          c.add(bg);
+          c.add(g.add.image(bx, by, it.link).setScale(0.42));
+        }
       }
     };
-    row(top + 116 * S, 'WEAPONS', g.weapons.map((w) => ({ icon: w.icon, lv: w.level, evolved: w.evolved, needs: w.evolved ? undefined : TOPPINGS[w.def.evolveWith].icon, has: g.toppings.has(w.def.evolveWith) })), 0xf08a3c);
+    row(top + 116 * S, 'WEAPONS', g.weapons.map((w) => {
+      const pair = comboOf(w.def.id);
+      const other = pair && !w.combo ? g.weaponOf(pair.partner) : undefined;
+      return { icon: w.icon, lv: w.level, evolved: w.evolved, needs: w.evolved ? undefined : TOPPINGS[w.def.evolveWith].icon, has: g.toppings.has(w.def.evolveWith), link: w.evolved && other ? other.def.icon : undefined, linked: !!other?.evolved };
+    }), 0xf08a3c);
     row(top + 196 * S, 'TOPPINGS', [...g.toppings].map(([id, lv]) => ({ icon: TOPPINGS[id].icon, lv, evolved: false })), 0x5aa9e6);
 
     c.add(

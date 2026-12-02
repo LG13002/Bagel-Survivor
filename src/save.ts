@@ -43,6 +43,9 @@ export interface SaveData {
   crispy?: boolean;
   /** Clears per stage id with Extra Crispy on (shows a flame star on the stage card). */
   crispyClears?: Record<string, number>;
+  /** From Scratch (1.0): the stage picker's switch, and clears per stage made with an empty Bakery. */
+  scratch?: boolean;
+  scratchClears?: Record<string, number>;
   practice?: boolean;
   noHealClear?: boolean;
   /** Per bagel, per stage best runs, keyed 'stage:bagel' ('stage1q:plain' for Quick Runs). */
@@ -69,7 +72,7 @@ export interface SaveData {
   noHitBoss?: boolean;
   /** Challenges whose Dough reward has been paid. */
   goalsPaid?: string[];
-  /** Secrets found: 'combo' (Lox and Schmear), 'toastjam' (Toast and Jam). The Rainbow bagel counts as found once unlocked. */
+  /** Secret combos found, by `ComboDef.id` ('combo' is Lox and Schmear). The Rainbow bagel counts as found once unlocked. */
   secrets?: string[];
   /** Paid challenges already seen on the Goals page (the rest give the Goals button a red dot). */
   goalsSeen?: string[];

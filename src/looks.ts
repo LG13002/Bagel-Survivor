@@ -3,7 +3,7 @@
 // on whichever bagel is playing.
 import Phaser from 'phaser';
 import { ctex, ink, linear, radial, rng, type Ctx } from './art';
-import { CHALLENGES } from './goals';
+import { GOLDEN } from './goals';
 import type { SaveData } from './save';
 
 const TAU = Math.PI * 2;
@@ -46,7 +46,7 @@ export const LOOKS: LookDef[] = [
   { id: 'berry', slot: 'sprinkle', name: 'Strawberry', cost: 140 },
   { id: 'sugar', slot: 'sprinkle', name: 'Sugar', cost: 160 },
   { id: 'rainbow', slot: 'sprinkle', name: 'Rainbow', cost: 300 },
-  { id: 'gold', slot: 'sprinkle', name: 'Golden Bagel', earn: { text: `Finish all ${CHALLENGES.length} challenges`, done: (s) => CHALLENGES.every((c) => (s.goalsPaid ?? []).includes(c.id)) } },
+  { id: 'gold', slot: 'sprinkle', name: 'Golden Bagel', earn: { text: `Finish the first ${GOLDEN.length} challenges`, done: (s) => GOLDEN.every((c) => (s.goalsPaid ?? []).includes(c.id)) } },
 ];
 
 export const lookById = (id: string | undefined): LookDef | undefined => LOOKS.find((l) => l.id === id);

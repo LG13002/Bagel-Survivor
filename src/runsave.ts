@@ -9,6 +9,8 @@ export interface RunSnapshot {
   quick?: boolean;
   endless?: boolean;
   crispy?: boolean;
+  /** From Scratch: the run plays with an empty Bakery. */
+  scratch?: boolean;
   /** A Daily Run: its date, and whether it is the day's scored run. */
   daily?: string;
   dailyScored?: boolean;

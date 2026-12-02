@@ -33,6 +33,8 @@ export const TIPS = {
   daily: 'New: the Daily Run! One run a day, the same for everyone.',
 } as const;
 export type TipId = keyof typeof TIPS;
+/** Shown on the chest screen the first time a weapon of each secret pair evolves (kept in `save.tips` as `pair:<combo id>`). */
+export const PAIR_HINT = 'This one has a partner. Find it in Goals, Secrets.';
 
 export function tipsOn(): boolean {
   return load().settings?.tips !== false;
@@ -69,6 +71,7 @@ export const HINTS = [
   'Arrows on the edge of the screen point to chests, buns and bosses.',
   'Keep moving in circles: crumbs bunch up behind you.',
   'A gold COMBO card completes an evolution recipe.',
+  'Some evolved weapons can merge into one. Look in Goals, Secrets.',
   'Big seeds are worth more. Pink ones are worth the most.',
   'Getting hit shoves nearby crumbs back. Use the gap to escape.',
   'Dough buys permanent upgrades in the Bakery.',

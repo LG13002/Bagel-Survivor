@@ -471,6 +471,42 @@ Built from the approved [M19 change list](https://claude.ai/artifact/S1mjt1XGpjy
 
 **Deviations from the list, on purpose:** the Endless ceiling (the list said "check Endless pay"; the check found it broken), and no stage dial changes (the list promised numbers before any change to how hard the whole game is; the numbers are above for the owner to judge).
 
+### 1.0: from the testers' notes (version 1.0.0)
+
+Built from the approved [1.0 change list](https://claude.ai/artifact/7tiGJwEAPfKicnde6zKw4m). Friends and family played 0.19. What they said: nobody knew the secret combos existed, the home-screen steps did not match newer iPhones or every Android browser, the new bagels were "cool but not huge gameplay differences", and the later stages were too easy because Bakery upgrades cancelled each stage's step up. The owner's target: "Later stages should be manageable with upgrades, and nearly impossible without them except for the ultimate master of the game. For them it should be possible just insanely difficult." The owner agreed Stage 1 stays as it is.
+
+**Why 0.19 was flat** (`bagelbench.cjs` with `UP=N`, damage taken a minute with an empty Bakery, rank 2 in everything, and a full one): Bakery 167, 110, 68; Freezer 206, 128, 61; Oven 260, 143, 96; Pantry 206, 120, 89; Bread Bin 250, 163, 100. Healing was 85 to 120 a minute everywhere, so a full Bakery out-healed every stage. Hard Crust (a flat 1 off each hit per rank) does most of it, so the fix is bigger hits in the later stages, not weaker upgrades.
+
+**The dials** (`STAGES` in `data.ts`): `hurt` multiplies everything that damages the bagel (touch, shots, hazards, bosses), `tough` every enemy's health (elites and bosses too), and `bakery` is the rank the stage is tuned around. Freezer 1.3, 1.1, rank 1. Oven 1.6, 1.15, rank 2. Pantry 2.4, 1.2, rank 3. Bread Bin 2.0, 1.3, rank 4. `?hurt=` and `?tough=` (and `HURT=`, `TOUGH=` on `bagelbench.cjs`) override them for tuning without a rebuild.
+
+**Measured** (four bagels a cell: Plain, Everything, Cinnamon Raisin, Onion; a Full Run to 4:25; damage taken a minute, then health bars lost over the run, which is damage minus healing over max health; one cell moves about 15% run to run):
+
+| Stage | Empty Bakery | The tuned rank | Full Bakery |
+| --- | --- | --- | --- |
+| Bakery | 178, 2.6 | (same) | 68 in 0.19, not changed |
+| Freezer | 247, 3.2 | rank 1: 229, 3.4 | 114, -0.8 |
+| Toaster Oven | 359, 7.5 | rank 2: 288, 3.8 | 204, 1.4 |
+| Pantry | 445, 8.8 | rank 3: 250, 3.2 (286, 3.3 on a second set of bagels) | 178, 1.8 |
+| Bread Bin | 465, 12.1 | rank 4: 305, 3.7 | 277, 3.6 |
+
+So with the rank a stage is tuned around, each stage costs the bot a little more than Stage 1 does today (2.6 bars), the Bread Bin with everything bought is still harder than Stage 1 with nothing, and with an empty Bakery the Pantry and the Bread Bin take three to five times what Stage 1 does. The Freezer is the gentle one: a full Bakery out-heals it. Through the boss (to 5:30, two bagels): Pantry at rank 3 345 a minute and 4.7 bars, Bread Bin at rank 4 261 and 2.7, Bread Bin with a full Bakery 275 and 4.1. Extra Crispy Bread Bin with a full Bakery: 418 a minute and 6.0 bars, which is the hardest thing in the game and meant to be.
+
+**These dials are steeper than the list's starting points** (the list said about +20, +35, +55 and +75% damage; they are +30, +60, +140 and +100%). The first bot pass with the list's numbers left the Pantry at rank 3 easier than Stage 1 (158 a minute, 0.9 bars: its shelves keep the bot's hits few) and the Bread Bin with a full Bakery at 1.4 bars. Health went up by the list's numbers.
+
+**Dodging still pays** (`dodgebench.cjs`, careless then careful, before the stage's `hurt`): 169 and 22, 222 and 112, 264 and 90, 211 and 105, 223 and 86.
+
+**Dough.** Stage multipliers 1, 1.2, 1.4, 1.6, 1.8 (were 1, 1.5, 2, 2.5, 3); clear bonus 80 (`CLEAR_DOUGH`, was 40). A clear pays about 189, 230, 268, 345, 310 to 370 (was 150, 230, 305, 450, 400) and a loss at the boss about 109, 135, 154, 217, 225. Bakery prices: Thicker Crust's ranks 20, 60, 140, 300, 600 (were 20, 45, 90, 160, 260) and the rest in step, about 12,500 to fill (was 6,510): about 60 runs. No upgrade's effect changed, and ranks already bought are kept.
+
+**Bagels.** Unlock goals: Rainbow needs all five stages, each with a different bagel; Cinnamon Raisin 5,000 defeats; Onion Olly 6 evolutions; Asiago the Freezer with 3 different bagels. Quirks: Asiago -10% to +45%; Jalapeño 15% and the fire spreads on a defeat; Garlic +35% and a health pack from every elite and mini-bosses; Pretzel every 4th level, and the second pick can be rerolled. Bench (six bagels, rank 2 on the Bakery and rank 3 in the Pantry): damage is 292 to 313 and 564 to 624, so the four are inside the others' range.
+
+**Combos.** Any chest merges one. Four new ones, each against its two evolutions side by side (`wbench.cjs 6 merge:<keep>:<drop>,pair:<keep>:<drop>`, Bakery then Oven, useful damage a second): Everything Roll 450 against 422 and 704 against 650; Cappuccino Twister 412 against 414 and 674 against 694; Slice and Dice 415 against 423 and 684 against 689; Seeded Waffle 454 against 421 and 730 against 688. All within 8% of the pair, plus the free slot. Hints: the chest line, half-recipes on the Secrets page and in the Cookbook, the pause screen's mark and the PAIRS WITH ribbon.
+
+**Also:** the stage card's line ("Foes here are strong. Upgrade your Bakery!", the owner's wording) and the same on a loss; the From Scratch switch with a badge and five challenges (80 to 300 Dough); the Daily's kit follows the stage; the home-screen card's new steps and the same in Settings, Help.
+
+**Decisions made while building:** the Golden Bagel is still earned by the first 30 challenges, so the five From Scratch ones did not take it away from anyone (`GOLDEN`); the "find all 3 secrets" challenge still means the Rainbow bagel and two recipes; Practice and From Scratch share one three-way switch on the stage picker so the card still fits small phones; the merge screen showed Lox and Schmear's two pictures for every combo (a bug since M17), fixed.
+
+**Checks.** `savetest`, `tutortest`, `dailytest`, `endtest` pass; `resumetest` 28 cases clean (a From Scratch run added); `bugbash` 43 runs clean (From Scratch on every stage added); `screens.cjs` at 375x667, 390x844, 430x932, 1280x800 and as an Android phone at 360x740: nothing too small to read or tap.
+
 ## Weapon benchmark (bot, M11 part 3)
 
 `tools/bots/wbench.cjs`: one weapon alone on Plain Jane, from 2:00 for about 75s of game time, two runs each. Useful damage per second (overkill removed). "vs middle" is the average gap to the middle weapon on each stage.

@@ -110,10 +110,10 @@ export const CHALLENGES: ChallengeDef[] = [
   { id: 'level35', name: 'Reach level 35 in one run', reward: 80, icon: 'ic_bolt', status: (s) => count(s.records?.level ?? 1, 35, true) },
   {
     id: 'secrets3',
-    name: 'Find all 3 secrets',
+    name: 'Find the secret bagel and 2 secret recipes',
     reward: 100,
     icon: 'ic_secret',
-    status: (s) => count(BAGELS.filter((b) => b.secret && s.unlocked.includes(b.id)).length + COMBOS.filter((cd) => (s.secrets ?? []).includes(cd.id)).length, 1 + COMBOS.length),
+    status: (s) => count(BAGELS.filter((b) => b.secret && s.unlocked.includes(b.id)).length + Math.min(2, COMBOS.filter((cd) => (s.secrets ?? []).includes(cd.id)).length), 3),
   },
   {
     id: 'quick5',
@@ -136,7 +136,17 @@ export const CHALLENGES: ChallengeDef[] = [
     icon: 'ic_bk_oven',
     status: (s) => count(BAKERY.reduce((a, u) => a + Math.min(u.costs.length, s.upgrades[u.id] ?? 0), 0), BAKERY_RANKS),
   },
+  // From Scratch (1.0): a clear with an empty Bakery, one per stage. For masters.
+  ...ALL_STAGES.map((st, i): ChallengeDef => ({
+    id: `scratch${st.num}`,
+    name: `Clear ${st.name} From Scratch`,
+    reward: [80, 120, 160, 200, 300][i] ?? 300,
+    icon: 'ic_scratch',
+    status: (s) => flag((s.scratchClears?.[st.id] ?? 0) > 0),
+  })),
 ];
+/** The 30 challenges of 0.19: the Golden Bagel is still earned by these, so nobody who has it loses it to the new ones. */
+export const GOLDEN = CHALLENGES.slice(0, 30);
 
 /** Pays every challenge that is done but not paid yet. Returns the ones it paid. */
 export function claimGoals(save: SaveData): ChallengeDef[] {

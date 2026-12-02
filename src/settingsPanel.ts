@@ -3,6 +3,7 @@ import Phaser from 'phaser';
 import { COLORS, CSS, S, VERSION } from './config';
 import { askBackupCode, showBackupCode, showGameInfo } from './backupDialog';
 import { clearRun } from './runsave';
+import { phoneKind, standalone } from './gameInfo';
 import { load, resetSave, type Settings } from './save';
 import { setSetting, settings } from './settings';
 import { setMusicVolume, setSoundVolume, sfx } from './sfx';
@@ -225,8 +226,17 @@ export function buildSettings(scene: Phaser.Scene, c: Phaser.GameObjects.Contain
     // How to play: the whole game in a few lines.
     y += 6 * S;
     const room = top + ph - 16 * S - y;
-    const gap = Math.min(12 * S, (room - HOW_TO.length * 40 * S) / HOW_TO.length);
-    for (const [icon, line] of HOW_TO) {
+    // In a browser tab on a phone, the last line is how to put the game on the home screen.
+    const kind = standalone() ? '' : phoneKind();
+    const home: [string, string][] =
+      kind === 'ios'
+        ? [['ic_home', 'Home screen: tap Share (on newer iPhones it is behind •••), then Add to Home Screen.']]
+        : kind === 'android'
+          ? [['ic_home', "Home screen: open your browser's menu (three dots or lines), then Add to Home screen or Install app."]]
+          : [];
+    const rows = [...HOW_TO, ...home];
+    const gap = Math.min(12 * S, (room - rows.length * 40 * S) / rows.length);
+    for (const [icon, line] of rows) {
       const t = add(txt(scene, left + 44 * S, y, line, 13, '#e8d8c0', { bold: false, stroke: false, wrap: (cw - 46 * S) / S, align: 'left' }).setOrigin(0, 0));
       const hgt = Math.max(t.height, 32 * S);
       t.setY(y + (hgt - t.height) / 2);

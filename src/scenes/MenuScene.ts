@@ -2,9 +2,9 @@ import Phaser from 'phaser';
 import { Face } from '../face';
 import { COLORS, CSS, S, VERSION, fmtTime, safeInsets } from '../config';
 import { BAGELS, BAKERY, ENEMIES, ENEMY_BOOK, STAGES, TOPPINGS, WEAPONS, stageById, type StageDef, type WeaponId } from '../data';
-import { CHALLENGES, claimGoals, unseenGoals } from '../goals';
-import { COMBOS } from '../weapons';
-import { checkUnlocks, checkWeaponUnlocks, goalStatus, modesOpen, weaponGoalStatus, weaponOpen, pickedStage, stagePlayable, stageUnlocked } from '../progress';
+import { CHALLENGES, GOLDEN, claimGoals, unseenGoals } from '../goals';
+import { COMBOS, type ComboId } from '../weapons';
+import { checkUnlocks, comboKnown, underBaked, checkWeaponUnlocks, goalStatus, modesOpen, weaponGoalStatus, weaponOpen, pickedStage, stagePlayable, stageUnlocked } from '../progress';
 import { clearRun, loadRun } from '../runsave';
 import { phoneKind, standalone } from '../gameInfo';
 import { bestStage, getBest, load, persist, takeRecovered, type BestScore, type RunMode, type SaveData } from '../save';
@@ -131,10 +131,11 @@ export class MenuScene extends Phaser.Scene {
       // The version note is for players who know the game; this one may be their first screen.
       if (!played) save.seenVersion = VERSION;
       persist();
+      // 1.0: reworded after testing. Newer iPhones tuck Share behind a ••• button, and Android browsers differ.
       const steps =
         kind === 'android'
-          ? '1. Tap the three dots at the top of Chrome.\n2. Choose "Add to Home screen" (or "Install app").\n3. Open the game from its new icon.'
-          : '1. Tap the Share button in Safari (the square with an arrow).\n2. Scroll down and choose "Add to Home Screen".\n3. Tap Add, then open the game from its new icon.';
+          ? '1. Open your browser\'s menu, the three dots or three lines.\n2. Choose "Add to Home screen" or "Install app".\n3. Open the game from its new icon.'
+          : '1. Tap Share, the square with an arrow. On newer iPhones it is behind the ••• button.\n2. Choose "Add to Home Screen". If you don\'t see it, scroll down or tap More.\n3. Tap Add, then open the game from its new icon.';
       const tail = kind === 'android' ? '' : '\n\nDo it before you play much: progress starts fresh under the new icon.';
       this.notice('PLAY FULL SCREEN', `${steps}${tail}`, [['Got it', () => this.closePopup(false)]], 'Add it to your home screen');
       return;
@@ -223,6 +224,8 @@ export class MenuScene extends Phaser.Scene {
     const mode: RunMode = save.endless && open ? 'endless' : save.quick ? 'quick' : 'full';
     const crispy = !!save.crispy && open;
     const practice = !!save.practice && mode !== 'endless';
+    // From Scratch (an empty Bakery) opens with the stage's other modes, and never with practice.
+    const scratch = !!save.scratch && open && !practice;
     const c = this.add.container(0, 0);
     this.root = c;
 
@@ -235,7 +238,15 @@ export class MenuScene extends Phaser.Scene {
     const th = (compact ? 194 : 232) * S;
     const ty = barTop - (compact ? 9 : 14) * S - th;
     const plateH = (compact ? 34 : 42) * S;
-    const infoH = (compact ? 50 : 62) * S;
+    // The note under the name plate is measured first: one that runs to three lines gets the room it needs (the
+    // bagel above gives it up), so it never runs into the best-run line under it.
+    const shown = BAGELS[this.idx];
+    const shownLocked = !save.unlocked.includes(shown.id);
+    const noteText = shownLocked && shown.secret ? SECRET_BAGEL_HINT : shownLocked && shown.goal ? `Unlock: ${shown.goal.text}` : shown.quirk;
+    const noteWrap = Math.min(W / S - 40, 340);
+    const probe = txt(this, 0, 0, noteText, 14, '#f0e2c8', { wrap: noteWrap, bold: false });
+    const infoH = Math.max((compact ? 50 : 62) * S, probe.height + (compact ? 9 : 12) * S + 21 * S);
+    probe.destroy();
     const shelfH = 28 * S;
     const shelfBottom = ty - 6 * S - infoH - plateH - 10 * S;
     const shelfTop = shelfBottom - shelfH;
@@ -376,8 +387,8 @@ export class MenuScene extends Phaser.Scene {
 
     // Under the plate: what the bagel does (or how to unlock it), then its best run here.
     const infoTop = plateY + plateH / 2 + (compact ? 9 : 12) * S;
-    const desc = txt(this, W / 2, infoTop, hidden ? SECRET_BAGEL_HINT : gs ? `Unlock: ${bagel.goal!.text}` : bagel.quirk, 14, '#f0e2c8', {
-      wrap: Math.min(W / S - 40, 340),
+    const desc = txt(this, W / 2, infoTop, noteText, 14, '#f0e2c8', {
+      wrap: noteWrap,
       bold: false,
     }).setOrigin(0.5, 0);
     // Long notes shrink to two lines' worth of room.
@@ -509,10 +520,10 @@ export class MenuScene extends Phaser.Scene {
       if (locked) return;
       unlockAudio();
       clearRun();
-      wipeTo(this, 'game', { bagel: bagel.id, stage: stage.id, practice, quick: mode === 'quick', endless: mode === 'endless', crispy });
+      wipeTo(this, 'game', { bagel: bagel.id, stage: stage.id, practice, quick: mode === 'quick', endless: mode === 'endless', crispy, scratch });
     };
     const saved = loadRun();
-    const playLabel = locked ? 'LOCKED' : practice ? 'PRACTICE' : 'PLAY';
+    const playLabel = locked ? 'LOCKED' : practice ? 'PRACTICE' : scratch ? 'FROM SCRATCH' : 'PLAY';
     const playColor = locked ? COLORS.panelLight : practice ? PRACTICE_COLOR : COLORS.gold;
     if (saved) {
       const name = BAGELS.find((b) => b.id === saved.bagel)?.name ?? 'run';
@@ -531,7 +542,7 @@ export class MenuScene extends Phaser.Scene {
       const nw = playW - rw - 8 * S;
       c.add(button(this, tl + cw - pad - nw / 2, playY, nw, playH, locked ? 'LOCKED' : practice ? 'PRACTICE' : 'NEW RUN', start, { size: locked || !practice ? 18 : 15, color: playColor }));
     } else {
-      const play = button(this, W / 2, playY, playW, playH, playLabel, start, { size: compact ? 30 : 34, color: playColor });
+      const play = button(this, W / 2, playY, playW, playH, playLabel, start, { size: scratch && !locked ? (compact ? 23 : 26) : compact ? 30 : 34, color: playColor });
       c.add(play);
       if (!locked) this.tweens.add({ targets: play, scale: 1.03, duration: 600, yoyo: true, repeat: -1, ease: 'Sine.InOut' });
     }
@@ -691,7 +702,7 @@ export class MenuScene extends Phaser.Scene {
     const W = this.scale.width;
     const H = this.scale.height;
     const pw = Math.min(W - 24 * S, 400 * S);
-    const ph = Math.min(H - 20 * S, 566 * S);
+    const ph = Math.min(H - 20 * S, 610 * S);
     const close = () => this.closePopup(true);
     const { c, top } = this.openPopup('PICK A STAGE', pw, ph, close);
 
@@ -751,6 +762,8 @@ export class MenuScene extends Phaser.Scene {
     card.add(nameT);
     // Flame star: cleared on Extra Crispy at least once.
     if ((save.crispyClears?.[st.id] ?? 0) > 0) card.add(this.add.image(nameT.width / 2 + 18 * S, y, 'ic_flame').setScale(0.55).setTint(0xffd27a));
+    // From Scratch stamp: cleared with an empty Bakery at least once.
+    if ((save.scratchClears?.[st.id] ?? 0) > 0) card.add(this.add.image(-nameT.width / 2 - 18 * S, y, 'ic_scratch').setScale(0.6));
     y += 30 * S;
     // Difficulty: one flame per step up.
     for (let i = 0; i < 5; i++) {
@@ -761,7 +774,16 @@ export class MenuScene extends Phaser.Scene {
     y += 24 * S;
     const story = txt(this, 0, y, st.story, 14, '#e8d8c0', { bold: false, wrap: (pw - 60 * S) / S }).setOrigin(0.5, 0);
     card.add(story);
-    y += story.height + 18 * S;
+    y += story.height;
+    // 1.0: the later stages are built around Bakery upgrades. Until the save has them, the card says so.
+    const warn = playable && underBaked(save, st);
+    if (warn) {
+      card.add(txt(this, 0, y + 12 * S, 'Foes here are strong. Upgrade your Bakery!', 13, '#ffb46a', { stroke: false }));
+      y += 20 * S;
+    }
+    y += 14 * S;
+    // On a short screen the warning takes the place of the bests' heading.
+    const tight = ph < 600 * S;
     if (unlocked && st.built) {
       const bagel = BAGELS.find((b) => b.id === save.selected) ?? BAGELS[0];
       const line = (m: RunMode) => {
@@ -770,8 +792,11 @@ export class MenuScene extends Phaser.Scene {
       };
       const lines = [line('full'), line('quick')];
       if (modesOpen(save, st)) lines.push(line('endless'));
-      card.add(txt(this, 0, y, `${bagel.name}'s bests${crispyOn ? ' (Extra Crispy)' : ''}`, 13, crispyOn ? '#ff9a5c' : CSS.gold, { stroke: false }));
-      card.add(txt(this, 0, y + 20 * S, lines.join('\n'), 13, CSS.cream, { bold: false, stroke: false }).setOrigin(0.5, 0));
+      if (!(warn && tight)) {
+        card.add(txt(this, 0, y, `${bagel.name}'s bests${crispyOn ? ' (Extra Crispy)' : ''}`, 13, crispyOn ? '#ff9a5c' : CSS.gold, { stroke: false }));
+        y += 20 * S;
+      }
+      card.add(txt(this, 0, y - 6 * S, lines.join('\n'), 13, CSS.cream, { bold: false, stroke: false }).setOrigin(0.5, 0));
     } else {
       card.add(txt(this, 0, y, `Unlock: ${st.unlockText}`, 15, CSS.gold));
       const note = unlocked ? 'Goal done! This stage is still being baked.' : `Clear Stage ${stageById(st.unlockAfter ?? undefined).num} first`;
@@ -816,13 +841,24 @@ export class MenuScene extends Phaser.Scene {
     // Bottom: the Practice switch, then Pick this stage (or why it can't be picked yet).
     const by = top + ph - 40 * S;
     if (playable) {
+      // One switch for the kind of run: Normal, Practice, or From Scratch (an empty Bakery; it opens once the
+      // stage is cleared, and a clear earns the stage a stamp).
       const py = by - 56 * S;
-      const lx = W / 2 - pw / 2 + 24 * S;
-      c.add(txt(this, lx, py - 8 * S, 'PRACTICE RUN', 13, save.practice ? '#8fc7f2' : CSS.cream, { stroke: false }).setOrigin(0, 0.5));
-      c.add(txt(this, lx, py + 9 * S, 'Starts at 2:30. Pays no Dough.', 11, CSS.muted, { bold: false, stroke: false }).setOrigin(0, 0.5));
-      const sw = 116 * S;
-      c.add(segmented(this, W / 2 + pw / 2 - 24 * S - sw / 2, py, sw, 32 * S, ['Off', 'On'], save.practice ? 1 : 0, (i) => {
+      const canScratch = modesOpen(save, st);
+      const kind = save.practice ? 1 : save.scratch && canScratch ? 2 : 0;
+      const note = kind === 1 ? 'Practice: starts at 2:30. Pays no Dough.' : kind === 2 ? 'From Scratch: no Bakery upgrades. For masters!' : save.scratch ? 'From Scratch opens once you clear this stage.' : '';
+      c.add(txt(this, W / 2, py + 17 * S, note, 11, kind === 1 ? '#8fc7f2' : CSS.muted, { bold: false, stroke: false }));
+      c.add(segmented(this, W / 2, py - 8 * S, Math.min(pw - 48 * S, 320 * S), 30 * S, ['Normal', 'Practice', 'Scratch'], kind, (i) => {
+        if (i === 2 && !canScratch) {
+          sfx('lock');
+          this.drawStages(save, 0);
+          const lockNote = tipIn(this, tipBox(this, W / 2, py - 62 * S, 'From Scratch opens once you clear this stage.', 14), 0);
+          this.popup?.add(lockNote);
+          this.tweens.add({ targets: lockNote, alpha: 0, delay: 2600, duration: 400, onComplete: () => lockNote.destroy() });
+          return;
+        }
         save.practice = i === 1;
+        save.scratch = i === 2;
         persist();
         this.drawStages(save, 0);
         if (save.practice && tipDue('practice')) {
@@ -906,7 +942,7 @@ export class MenuScene extends Phaser.Scene {
       fillStats(this, c, top, pw, ph, save);
       return;
     }
-    interface Row { icon: string; dark?: boolean; name: string; sub: string; frac: number; done: boolean; reward?: number; isNew?: boolean }
+    interface Row { icon: string; dark?: boolean; /** A secret recipe's two halves, in place of the one icon: [icon, known]. */ pair?: [string, boolean][]; name: string; sub: string; frac: number; done: boolean; reward?: number; isNew?: boolean }
     let rows: Row[] = [];
     let sub = '';
     if (tab === 0) {
@@ -936,8 +972,10 @@ export class MenuScene extends Phaser.Scene {
         return { icon: ch.icon, name: ch.name, sub: done ? `Done! +${ch.reward} Dough` : st.progress, frac: done ? 1 : st.frac, done, reward: ch.reward, isNew: fresh.has(ch.id) };
       });
       // All of them earn the Golden Bagel (a look, in the Bakery).
+      // The Golden Bagel is earned by the first 30 (the five From Scratch ones came later and are extra).
       const n = rows.filter((r) => r.done).length;
-      sub = n >= rows.length ? `All ${rows.length} done! The Golden Bagel is yours (Bakery, Looks)` : `${n} of ${rows.length} done · ${rows.length - n} to go for the Golden Bagel`;
+      const left = GOLDEN.filter((ch) => !(save.goalsPaid ?? []).includes(ch.id)).length;
+      sub = n >= rows.length ? `All ${rows.length} done!` : left ? `${n} of ${rows.length} done · ${left} to go for the Golden Bagel` : `${n} of ${rows.length} done · the Golden Bagel is yours`;
       // Seen now: the red dot on the Goals button goes away.
       if (fresh.size) {
         save.goalsSeen = [...(save.goalsPaid ?? [])];
@@ -950,11 +988,22 @@ export class MenuScene extends Phaser.Scene {
         bagelFound
           ? { icon: rainbow.tex, name: `${rainbow.name} bagel`, sub: `Found! ${rainbow.goal!.text}.`, frac: 1, done: true }
           : { icon: 'ic_secret', name: '???', sub: SECRET_BAGEL_HINT, frac: 0, done: false },
-        ...COMBOS.map((cd) =>
-          (save.secrets ?? []).includes(cd.id)
-            ? { icon: cd.icon, name: cd.name, sub: `Found! Evolve ${WEAPONS[cd.drop].evoName} and ${WEAPONS[cd.keep].evoName}, then open a gold toaster.`, frac: 1, done: true }
-            : { icon: 'ic_secret', name: '???', sub: SECRET_RECIPE_HINT, frac: 0, done: false },
-        ),
+        // A recipe shows two slots: a weapon that has ever been evolved shows its picture, the other is a dark shape.
+        ...COMBOS.map((cd): Row => {
+          const k = comboKnown(save, cd);
+          if (k.found) return { icon: cd.icon, name: cd.name, sub: `Found! Evolve ${WEAPONS[cd.drop].evoName} and ${WEAPONS[cd.keep].evoName} in one run, then open a chest.`, frac: 1, done: true };
+          if (!k.any) return { icon: 'ic_secret', pair: [['ic_secret', true], ['ic_secret', true]], name: '???', sub: SECRET_RECIPE_HINT, frac: 0, done: false };
+          const have = WEAPONS[k.drop ? cd.drop : cd.keep].evoName;
+          const half = k.keep && k.drop;
+          return {
+            icon: 'ic_secret',
+            pair: [[WEAPONS[cd.drop].icon, k.drop], [WEAPONS[cd.keep].icon, k.keep]],
+            name: '???',
+            sub: half ? 'You have made both halves. Evolve them in the same run, then open a chest.' : `${have} has a partner. Evolve both in one run, then open a chest.`,
+            frac: half ? 0.66 : 0.33,
+            done: false,
+          };
+        }),
       ];
       sub = `${rows.filter((r) => r.done).length} of ${rows.length} secrets found`;
     }
@@ -973,9 +1022,17 @@ export class MenuScene extends Phaser.Scene {
     const textW = pw - 40 * S - 46 * S - rightW;
     shown.forEach((r, i) => {
       const y = top + 150 * S + i * rowH + rowH / 2;
-      const ic = this.fitIcon(lx + 16 * S, y - 2 * S, r.icon, 32 * S);
-      if (r.dark) ic.setTint(0x55504a);
-      c.add(ic);
+      if (r.pair) {
+        r.pair.forEach(([key, known], n) => {
+          const half = this.fitIcon(lx + (6 + n * 21) * S, y - 2 * S, key, 21 * S);
+          if (!known) half.setTintFill(0x55504a);
+          c.add(half);
+        });
+      } else {
+        const ic = this.fitIcon(lx + 16 * S, y - 2 * S, r.icon, 32 * S);
+        if (r.dark) ic.setTint(0x55504a);
+        c.add(ic);
+      }
       const name = txt(this, textX, y - 29 * S, r.name, 14, r.done ? CSS.gold : CSS.cream, { stroke: false, wrap: textW / S, align: 'left' }).setOrigin(0, 0);
       c.add(name);
       const note = txt(this, textX, name.y + name.height + 1 * S, r.sub, 12, r.done ? '#c9e6a8' : CSS.muted, { bold: false, stroke: false, wrap: textW / S, align: 'left' }).setOrigin(0, 0);
@@ -1023,7 +1080,7 @@ export class MenuScene extends Phaser.Scene {
     const locked = all.filter((id) => WEAPONS[id].unlock);
     // Five rows a page keeps it on screen on small phones. The secret combos are the last Evolutions rows.
     const PER = 5;
-    const evoRows: (WeaponId | 'combo' | 'toastjam')[] = [...all, ...COMBOS.map((cd) => cd.id)];
+    const evoRows: (WeaponId | ComboId)[] = [...all, ...COMBOS.map((cd) => cd.id)];
     const rows = tab === 0 ? evoRows : locked;
     const ids = rows.slice(page * PER, page * PER + PER);
     const pages = Math.ceil(rows.length / PER);
@@ -1041,20 +1098,27 @@ export class MenuScene extends Phaser.Scene {
       const y = top + 160 * S + i * rowH;
       const cd = COMBOS.find((o) => o.id === id);
       if (cd) {
-        const found = (save.secrets ?? []).includes(cd.id);
-        c.add(this.add.image(lx + 18 * S, y, found ? WEAPONS[cd.drop].icon : 'ic_secret').setScale(0.9));
+        const k = comboKnown(save, cd);
+        const found = k.found;
+        // The same half-recipe the Secrets page shows: a weapon ever evolved shows, the other is a dark shape.
+        const slot = (x: number, id: WeaponId, known: boolean) => {
+          const im = this.add.image(x, y, k.any ? WEAPONS[id].icon : 'ic_secret').setScale(0.9);
+          if (k.any && !known) im.setTintFill(0x1d140d);
+          c.add(im);
+        };
+        slot(lx + 18 * S, cd.drop, k.drop);
         c.add(txt(this, lx + 44 * S, y, '+', 18, CSS.muted));
-        c.add(this.add.image(lx + 70 * S, y, found ? WEAPONS[cd.keep].icon : 'ic_secret').setScale(0.9));
+        slot(lx + 70 * S, cd.keep, k.keep);
         const tx = lx + 98 * S;
         c.add(txt(this, tx, y - 10 * S, found ? cd.name : '???', 16, found ? CSS.gold : CSS.muted).setOrigin(0, 0.5));
         c.add(small(tx, y + 11 * S, found ? `${WEAPONS[cd.drop].evoName} + ${WEAPONS[cd.keep].evoName}` : 'A secret recipe', (pw - 120 * S) / S));
         return;
       }
-      if (id === 'combo' || id === 'toastjam') return;
-      const w = WEAPONS[id];
+      const wid = id as WeaponId;
+      const w = WEAPONS[wid];
       if (tab === 0) {
         const t = TOPPINGS[w.evolveWith];
-        const found = save.cookbook.includes(id);
+        const found = save.cookbook.includes(wid);
         c.add(this.add.image(lx + 18 * S, y, w.icon).setScale(0.9));
         c.add(txt(this, lx + 44 * S, y, '+', 18, CSS.muted));
         const ti = this.add.image(lx + 70 * S, y, t.icon).setScale(0.9);
@@ -1064,7 +1128,7 @@ export class MenuScene extends Phaser.Scene {
         c.add(txt(this, tx, y - 10 * S, found ? w.evoName : '???', 16, found ? CSS.gold : CSS.muted).setOrigin(0, 0.5));
         c.add(small(tx, y + 11 * S, found ? `${w.name} + ${t.name}` : `Max it + a mystery topping`, (pw - 120 * S) / S));
       } else {
-        const open = weaponOpen(save, id);
+        const open = weaponOpen(save, wid);
         const st = weaponGoalStatus(save, w);
         const ic = this.add.image(lx + 18 * S, y, w.icon).setScale(0.9);
         if (!open) ic.setTintFill(0x1d140d);

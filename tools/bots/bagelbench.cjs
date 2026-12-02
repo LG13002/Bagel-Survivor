@@ -15,10 +15,12 @@ const SPEED = Number(process.env.SPEED || 10);
   for (const bagel of BAGELS) {
     const p = await b.newPage({ viewport: { width: 390, height: 760 }, deviceScaleFactor: 1 });
     // KIT=1: every Bakery upgrade at rank 2, the Daily Run's set kit, for a fair comparison with a Daily.
-    if (process.env.KIT === '1') await p.addInitScript(() => localStorage.setItem('everything-bagel-save-v1', JSON.stringify({ v: 5, dough: 0, upgrades: { hp: 2, dmg: 2, speed: 2, magnet: 2, proof: 2, luck: 2, reroll: 2, revive: 2, armor: 2, bin: 2 }, unlocked: ['plain'], selected: 'plain', cookbook: [], bestTime: 0, totalKills: 0, clears: 1, intro: true, stageClears: { stage1: 1 }, settings: { music: 0, sound: 0, tips: false } })));
+    // UP=N: every Bakery upgrade at rank N (0 to 5), to see how much the Bakery flattens a stage.
+    const UP = process.env.KIT === '1' ? 2 : Number(process.env.UP || 0);
+    if (UP > 0) await p.addInitScript((n) => localStorage.setItem('everything-bagel-save-v1', JSON.stringify({ v: 5, dough: 0, upgrades: { hp: n, dmg: n, speed: n, magnet: n, proof: n, luck: n, reroll: n, revive: n, armor: n, bin: n }, unlocked: ['plain'], selected: 'plain', cookbook: [], bestTime: 0, totalKills: 0, clears: 1, intro: true, stageClears: { stage1: 1 }, settings: { music: 0, sound: 0, tips: false } })), UP);
     // DAY=YYYY-MM-DD plays that day's Daily Run instead (its stage, bagel and twist; the bagel and stage arguments are ignored).
     const DAY = process.env.DAY || '';
-    await p.goto(`http://localhost:${PORT}/?speed=${SPEED}${DAY ? `&day=${DAY}` : ''}`, { waitUntil: 'domcontentloaded' });
+    await p.goto(`http://localhost:${PORT}/?speed=${SPEED}${DAY ? `&day=${DAY}` : ''}${process.env.HURT ? `&hurt=${process.env.HURT}` : ''}${process.env.TOUGH ? `&tough=${process.env.TOUGH}` : ''}`, { waitUntil: 'domcontentloaded' });
     await p.waitForTimeout(1500);
     await p.evaluate(([bagel, stage, crispy, day]) => window.__game.scene.getScene('title').scene.start('game', day ? { daily: true } : { bagel, practice: false, stage, crispy }), [bagel, STAGE, process.env.CRISPY === '1', DAY]);
     await p.waitForTimeout(600);
@@ -31,11 +33,11 @@ const SPEED = Number(process.env.SPEED || 10);
       Object.defineProperty(pl, 'hp', { get: half, set: (v) => { if (v > half()) g.__heal += v - half(); }, configurable: true });
       g.damagePlayer = (d) => {
         if (g.paused || g.now < pl.invulnUntil) return;
-        if (g.crispy) d *= 1.25; // CRISPY_DMG
+        d *= g.hurtMult ? g.hurtMult() : g.crispy ? 1.25 : 1; // the stage's hurt dial and Extra Crispy
         const armor = g.run.armor + (g.toppings.get('frosting') ?? 0);
         if (armor) d = Math.max(d * 0.5, d - armor);
         g.__hurt += d; g.__hits++;
-        pl.invulnUntil = g.now + 0.9;
+        pl.invulnUntil = g.now + 1.1; // HIT_GRACE
       };
       const h = g.hit.bind(g);
       g.hit = (e, d, ...r) => { const before = e.hp; const ok = h(e, d, ...r); if (ok) g.__dmg += Math.min(d, Math.max(0, before)); return ok; };

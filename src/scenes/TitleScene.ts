@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { Face } from '../face';
-import { CHALLENGES } from '../goals';
+import { GOLDEN } from '../goals';
 import { Wear, makeLookTextures, worn } from '../looks';
 import { CSS, S, VERSION, safeInsets } from '../config';
 import { BAGELS } from '../data';
@@ -131,8 +131,8 @@ export class TitleScene extends Phaser.Scene {
     const ver = txt(this, W - 14 * S, top + 18 * S, `v${VERSION.replace(/\.0$/, '')}`, 12, morning ? 'rgba(36,22,13,0.7)' : 'rgba(255,243,220,0.6)', { stroke: false }).setOrigin(1, 0.5);
     // A small crown beside the version: the game has been finished.
     if (morning) this.add.image(ver.x - ver.width - 12 * S, ver.y, 'ic_crown').setScale(0.42);
-    // And a little golden bagel: every challenge is done.
-    if (CHALLENGES.every((ch) => (save.goalsPaid ?? []).includes(ch.id))) this.add.image(ver.x - ver.width - (morning ? 30 : 12) * S, ver.y, 'ic_goldbagel').setScale(0.46);
+    // And a little golden bagel: the first 30 challenges are done.
+    if (GOLDEN.every((ch) => (save.goalsPaid ?? []).includes(ch.id))) this.add.image(ver.x - ver.width - (morning ? 30 : 12) * S, ver.y, 'ic_goldbagel').setScale(0.46);
 
     const zone = this.add.zone(0, 0, W, H).setOrigin(0).setInteractive();
     zone.once('pointerup', () => {
