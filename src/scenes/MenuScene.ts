@@ -238,7 +238,15 @@ export class MenuScene extends Phaser.Scene {
     const th = (compact ? 194 : 232) * S;
     const ty = barTop - (compact ? 9 : 14) * S - th;
     const plateH = (compact ? 34 : 42) * S;
-    const infoH = (compact ? 50 : 62) * S;
+    // The note under the name plate is measured first: one that runs to three lines gets the room it needs (the
+    // bagel above gives it up), so it never runs into the best-run line under it.
+    const shown = BAGELS[this.idx];
+    const shownLocked = !save.unlocked.includes(shown.id);
+    const noteText = shownLocked && shown.secret ? SECRET_BAGEL_HINT : shownLocked && shown.goal ? `Unlock: ${shown.goal.text}` : shown.quirk;
+    const noteWrap = Math.min(W / S - 40, 340);
+    const probe = txt(this, 0, 0, noteText, 14, '#f0e2c8', { wrap: noteWrap, bold: false });
+    const infoH = Math.max((compact ? 50 : 62) * S, probe.height + (compact ? 9 : 12) * S + 21 * S);
+    probe.destroy();
     const shelfH = 28 * S;
     const shelfBottom = ty - 6 * S - infoH - plateH - 10 * S;
     const shelfTop = shelfBottom - shelfH;
@@ -379,8 +387,8 @@ export class MenuScene extends Phaser.Scene {
 
     // Under the plate: what the bagel does (or how to unlock it), then its best run here.
     const infoTop = plateY + plateH / 2 + (compact ? 9 : 12) * S;
-    const desc = txt(this, W / 2, infoTop, hidden ? SECRET_BAGEL_HINT : gs ? `Unlock: ${bagel.goal!.text}` : bagel.quirk, 14, '#f0e2c8', {
-      wrap: Math.min(W / S - 40, 340),
+    const desc = txt(this, W / 2, infoTop, noteText, 14, '#f0e2c8', {
+      wrap: noteWrap,
       bold: false,
     }).setOrigin(0.5, 0);
     // Long notes shrink to two lines' worth of room.
