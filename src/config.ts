@@ -10,6 +10,8 @@ export const FONT = '"Titan One", "Trebuchet MS", "Arial Rounded MT Bold", syste
 
 /** The game's version, from package.json. */
 export const VERSION: string = __APP_VERSION__;
+/** The zip build (`npm run build:zip`): the game packed to run inside a game-hosting site's frame. */
+export const ZIP = import.meta.env.MODE === 'zip';
 
 export const COLORS = {
   bg: 0x2b2118,
